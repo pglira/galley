@@ -1,7 +1,8 @@
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Prec, type Extension } from "@codemirror/state";
+import { EditorState, Prec, type Extension } from "@codemirror/state";
+import { search } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useMemo, useRef } from "react";
@@ -58,6 +59,117 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
+// The search panel (Ctrl F) in the look of the app: flat, square, the app
+// font, the inputs and the checkboxes of the app.
+const searchTheme = EditorView.theme({
+  ".cm-panels": {
+    backgroundColor: "var(--card)",
+    color: "var(--foreground)",
+    fontFamily: "var(--font-sans)",
+  },
+  ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
+  ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--border)" },
+  ".cm-panel.cm-search": {
+    position: "relative",
+    padding: "0.375rem 2rem 0.375rem 0.5rem",
+    fontSize: "13px",
+    lineHeight: "1.75rem",
+  },
+  ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
+    margin: "0 0.375rem 0 0",
+    verticalAlign: "middle",
+    fontFamily: "inherit",
+    fontSize: "13px",
+  },
+  ".cm-textfield": {
+    height: "1.625rem",
+    width: "14rem",
+    padding: "0 0.5rem",
+    border: "1px solid var(--input)",
+    borderRadius: "0",
+    backgroundColor: "var(--background)",
+    color: "var(--foreground)",
+    outline: "none",
+  },
+  ".cm-textfield:focus": { borderColor: "var(--ring)" },
+  ".cm-textfield::placeholder": { color: "var(--muted-foreground)" },
+  ".cm-button": {
+    height: "1.625rem",
+    padding: "0 0.625rem",
+    border: "1px solid var(--border)",
+    borderRadius: "0",
+    backgroundImage: "none",
+    backgroundColor: "transparent",
+    color: "var(--foreground)",
+    cursor: "pointer",
+  },
+  ".cm-button:hover": { backgroundColor: "var(--accent)" },
+  ".cm-button:active": { backgroundImage: "none", backgroundColor: "var(--accent)" },
+  ".cm-panel.cm-search label": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.375rem",
+    color: "var(--muted-foreground)",
+    cursor: "pointer",
+  },
+  ".cm-panel.cm-search input[type=checkbox]": {
+    appearance: "none",
+    display: "inline-grid",
+    placeContent: "center",
+    width: "14px",
+    height: "14px",
+    margin: "0",
+    border: "1px solid var(--muted-foreground)",
+    backgroundColor: "transparent",
+  },
+  ".cm-panel.cm-search input[type=checkbox]:checked": {
+    borderColor: "var(--primary)",
+    backgroundColor: "var(--primary)",
+  },
+  ".cm-panel.cm-search input[type=checkbox]:checked::after": {
+    content: '""',
+    width: "8px",
+    height: "4px",
+    borderLeft: "2px solid var(--primary-foreground)",
+    borderBottom: "2px solid var(--primary-foreground)",
+    transform: "translateY(-1px) rotate(-45deg)",
+  },
+  ".cm-panel.cm-search [name=close]": {
+    position: "absolute",
+    top: "0.375rem",
+    right: "0.375rem",
+    width: "1.625rem",
+    height: "1.625rem",
+    padding: "0",
+    border: "none",
+    backgroundColor: "transparent",
+    color: "var(--muted-foreground)",
+    fontSize: "1.125rem",
+    lineHeight: "1",
+    cursor: "pointer",
+  },
+  ".cm-panel.cm-search [name=close]:hover": { backgroundColor: "var(--accent)", color: "var(--foreground)" },
+  ".cm-searchMatch": { backgroundColor: "color-mix(in oklch, var(--primary) 25%, transparent)" },
+  ".cm-searchMatch.cm-searchMatch-selected": {
+    backgroundColor: "color-mix(in oklch, var(--primary) 55%, transparent)",
+  },
+});
+
+// The texts of the search panel, with capital letters as in the rest of the app.
+const phrases = EditorState.phrases.of({
+  Find: "Find",
+  Replace: "Replace",
+  next: "Next",
+  previous: "Previous",
+  all: "All",
+  "match case": "Match case",
+  regexp: "Regular expression",
+  "by word": "Whole word",
+  replace: "Replace",
+  "replace all": "Replace all",
+  close: "Close",
+});
+
 const largeTheme = EditorView.theme({
   "&": { fontSize: "var(--editor-font-size, 14px)" },
   ".cm-content": { padding: "0.75rem 1rem" },
@@ -77,6 +189,10 @@ export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "sm
       // An earlier theme has precedence over a later theme.
       ...(size === "large" ? [largeTheme] : []),
       theme,
+      searchTheme,
+      phrases,
+      // The search panel shows at the top of the editor.
+      search({ top: true }),
       EditorView.lineWrapping,
       Prec.highest(
         keymap.of([
