@@ -334,6 +334,47 @@ pub fn write_region_image(root: &Path, snapshot: &Path, name: &str, png: &[u8]) 
     Ok(format!("{REGIONS_DIR}/{name}"))
 }
 
+/// True for a document name `YYYY-MM-DD_HHMM_<name>`, where the name has
+/// lowercase ASCII letters, digits and `-`.
+fn is_document_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    b.len() > 16
+        && digits(0..4)
+        && b[4] == b'-'
+        && digits(5..7)
+        && b[7] == b'-'
+        && digits(8..10)
+        && b[10] == b'_'
+        && digits(11..15)
+        && b[15] == b'_'
+        && b[16..].iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+/// Makes a new document `name` (`YYYY-MM-DD_HHMM_<name>`) with the snapshot
+/// `01`, whose `document.md` has the heading `title`. The directory gets its
+/// name at the end, so that a scan never sees a partial document.
+pub fn create_document(root: &Path, name: &str, title: &str) -> AppResult<()> {
+    if !is_document_name(name) {
+        return Err(AppError::Invalid(format!("{name} is not a document name YYYY-MM-DD_HHMM_<name>")));
+    }
+    let root = std::fs::canonicalize(root)?;
+    let target = root.join(name);
+    if target.exists() {
+        return Err(AppError::Invalid(format!("{name} exists already")));
+    }
+    let tmp = root.join(format!(".{name}.tmp"));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp)?;
+    }
+    let snap = tmp.join("01");
+    std::fs::create_dir_all(&snap)?;
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    std::fs::write(snap.join(DOCUMENT_FILE), format!("# {title}\n\n"))?;
+    std::fs::rename(&tmp, &target)?;
+    Ok(())
+}
+
 /// Writes `document.md` of a snapshot atomically. The snapshot must have a
 /// Markdown document: a PDF document is never replaced.
 pub fn write_document(root: &Path, snapshot: &Path, text: &str) -> AppResult<()> {
@@ -527,6 +568,19 @@ mod tests {
         let snaps: Vec<_> = g.documents[0].snapshots.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(snaps, ["01", "02", "10"]);
         assert!(!g.has_rules);
+    }
+
+    #[test]
+    fn create_document_makes_the_first_snapshot() {
+        let dir = tempdir().unwrap();
+        create_document(dir.path(), "2026-12-01_1045_cache-design", "Cache\n design").unwrap();
+        let doc = dir.path().join("2026-12-01_1045_cache-design/01").join(DOCUMENT_FILE);
+        assert_eq!(fs::read_to_string(doc).unwrap(), "# Cache design\n\n");
+        assert!(create_document(dir.path(), "2026-12-01_1045_cache-design", "x").is_err());
+        assert!(create_document(dir.path(), "2026-12-01_1045_Cache", "x").is_err());
+        assert!(create_document(dir.path(), "../2026-12-01_1045_x", "x").is_err());
+        assert!(create_document(dir.path(), "2026-12-01_1045_", "x").is_err());
+        assert_eq!(scan(dir.path()).unwrap().documents.len(), 1);
     }
 
     #[test]

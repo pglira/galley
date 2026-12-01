@@ -49,6 +49,7 @@ pub fn run() {
             commands::read_binary,
             commands::read_annotations,
             commands::write_annotations,
+            commands::create_document,
             commands::write_document,
             commands::new_snapshot,
             commands::delete_document,

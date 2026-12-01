@@ -152,6 +152,12 @@ pub fn write_annotations(root: String, snapshot: String, text: String, open: Sta
     galley::write_annotations(&open.get(&root)?, Path::new(&snapshot), &text)
 }
 
+/// Makes a new document `name` with the snapshot `01` and the heading `title`.
+#[tauri::command]
+pub fn create_document(root: String, name: String, title: String, open: State<'_, OpenDirs>) -> AppResult<()> {
+    galley::create_document(&open.get(&root)?, &name, &title)
+}
+
 /// Writes `document.md` of a Markdown snapshot.
 #[tauri::command]
 pub fn write_document(root: String, snapshot: String, text: String, open: State<'_, OpenDirs>) -> AppResult<()> {

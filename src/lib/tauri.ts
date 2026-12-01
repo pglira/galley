@@ -90,6 +90,9 @@ export const tauri = {
   readAnnotations: (root: string, snapshot: string) => invoke<string>("read_annotations", { root, snapshot }),
   writeAnnotations: (root: string, snapshot: string, text: string) =>
     invoke<void>("write_annotations", { root, snapshot, text }),
+  // Makes a new document `name` (YYYY-MM-DD_HHMM_<name>) with the snapshot 01.
+  createDocument: (root: string, name: string, title: string) =>
+    invoke<void>("create_document", { root, name, title }),
   // Writes `document.md` of a Markdown snapshot.
   writeDocument: (root: string, snapshot: string, text: string) =>
     invoke<void>("write_document", { root, snapshot, text }),

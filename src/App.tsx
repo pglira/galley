@@ -27,6 +27,7 @@ import { WritePane } from "@/components/WritePane";
 import { UnsavedDialog } from "@/components/UnsavedDialog";
 import { useChats } from "@/lib/useChats";
 import { NEW_TASK, newNames } from "@/lib/chat";
+import { documentName } from "@/lib/newDocument";
 import { tauri, assetUrl, type Galley, type Document, type SearchHit, type Snapshot } from "@/lib/tauri";
 import { parseAnnotations, serializeAnnotations, type Annotation, type ImageArea } from "@/lib/annotations";
 import { buildPrompt, copyText } from "@/lib/prompt";
@@ -254,6 +255,22 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
     setChatTarget("new");
     setChatOpen(true);
   };
+
+  // Makes a document with the first snapshot and the heading `title`, shows
+  // it and starts write mode.
+  const createDocument = (title: string) =>
+    guard(async () => {
+      try {
+        const name = documentName(title);
+        await tauri.createDocument(root, name, title);
+        applyGalley(await tauri.scanDir(root));
+        setSelection({ document: name, snapshot: "01" });
+        setChatTarget("doc");
+        setWriteMode(true);
+      } catch (e) {
+        setError(String(e));
+      }
+    });
 
   const sendChat = (key: string, text: string) => {
     if (key === NEW_TASK && !chats.chats[NEW_TASK]) newTaskKnown.current = galley.documents.map((d) => d.name);
@@ -920,7 +937,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
               });
             }}
             busy={busyDocs}
-            onNewDocument={chats.available ? () => setNewDocOpen(true) : null}
+            onNewDocument={() => setNewDocOpen(true)}
             newDocument={
               chats.chats[NEW_TASK]
                 ? {
@@ -1146,6 +1163,14 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
         model={chatModel}
         onModel={setChatModel}
         onStart={startNewDocument}
+        onCreate={createDocument}
+        agentUnavailable={
+          !chats.available
+            ? "Galley does not find Claude Code (the claude command)."
+            : chats.chats[NEW_TASK]?.busy
+            ? "The agent writes a new document at the moment."
+            : null
+        }
       />
       <UnsavedDialog
         open={pending != null}

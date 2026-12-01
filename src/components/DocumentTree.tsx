@@ -46,7 +46,7 @@ interface Props {
   onSelect: (s: Selection) => void;
   // The names of the documents whose chat runs a turn.
   busy?: Set<string>;
-  // Opens the dialog for a new document; null if Galley does not find `claude`.
+  // Opens the dialog for a new document.
   onNewDocument?: (() => void) | null;
   // The new document that the agent writes and that has no directory yet.
   newDocument?: { busy: boolean; selected: boolean; onSelect: () => void } | null;
@@ -138,8 +138,7 @@ export function DocumentTree({
               variant="ghost"
               size="icon-xs"
               onClick={onNewDocument}
-              disabled={newDocument?.busy}
-              title={newDocument?.busy ? "The agent writes a new document" : "New document: start the agent with a prompt"}
+              title="New document: write it yourself or let the agent write it"
             >
               <FilePlus />
             </Button>
