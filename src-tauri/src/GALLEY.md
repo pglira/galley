@@ -136,13 +136,21 @@ The comment refers to the full image. The path is the image path as it is writte
 
 ## 4
 
+Image: images/architecture.png
+
+Area: 120, 40, 200, 150
+
+The comment refers to a rectangle of the image. The area line gives the left edge, the top edge, the width and the height of the rectangle, in pixels of the image file, from its top left corner. For an SVG image, the units are those of its width and height. Crop the image to the area to see what the reviewer means.
+
+## 5
+
 Checked: [x] Redis
 
 Context: Which cache do you prefer? Select one option.
 
 The reviewer selected the option "Redis" of the question in the context line. The comment is optional. "[ ]" means that the reviewer cleared a checkbox that is checked in `document.md`.
 
-## 5
+## 6
 
 Answer: How much memory can the cache use on one node?
 
@@ -150,7 +158,7 @@ Answer: How much memory can the cache use on one node?
 
 The reviewer wrote "512 MB" into the text field after the question in the answer line.
 
-## 6
+## 7
 
 > the loss decreases
 
@@ -158,7 +166,7 @@ Page: 3
 
 The quote is on page 3 of `document.pdf`. A quote has a page line only in a PDF document.
 
-## 7
+## 8
 
 Region: annotations/region-1761478512345.png
 
@@ -168,7 +176,7 @@ Context: Figure 2: Gantt chart of the work packages
 
 The comment refers to a region of the document, for example a figure or a table. The region line has the path of a screenshot of the region, relative to the snapshot directory. Look at the screenshot to see what the reviewer means. The page line exists only for a PDF document. The context line holds the text inside the region, if there is text.
 
-## 8
+## 9
 
 A comment without a quote, an image or a region refers to the full document.
 ```

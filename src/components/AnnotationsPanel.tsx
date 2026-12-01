@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Annotation } from "@/lib/annotations";
+import { formatArea, type Annotation, type ImageArea } from "@/lib/annotations";
 
 // An annotation in edit. `index` is null for a new annotation.
 export interface Draft {
@@ -11,6 +11,8 @@ export interface Draft {
   context?: string;
   page?: number;
   image?: string;
+  // The annotated rectangle of the image, in pixels of the image.
+  area?: ImageArea;
   // The path of the screenshot of a region, relative to the snapshot.
   region?: string;
   // The screenshot of a new region, which is written on save.
@@ -65,7 +67,37 @@ function useRegionUrl(draft: Draft, imageUrl: (path: string) => string): string 
   return draft.region ? imageUrl(draft.region) : "";
 }
 
-function ImageRef({ path, url }: { path: string; url: string }) {
+// The image of an annotation. An annotated area shows as a rectangle on the
+// image.
+function ImageRef({ path, url, area }: { path: string; url: string; area?: ImageArea }) {
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  if (area)
+    return (
+      <div className="mb-1.5 border-l-2 border-primary/60 pl-2 text-xs text-muted-foreground">
+        <div className="relative mb-1 inline-block max-w-full align-top">
+          <img
+            src={url}
+            alt=""
+            className="block max-h-32 max-w-full border object-contain"
+            onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          />
+          {natural && natural.w > 0 && natural.h > 0 && (
+            <div
+              className="pointer-events-none absolute border-2 border-primary bg-primary/15"
+              style={{
+                left: `${(100 * area.x) / natural.w}%`,
+                top: `${(100 * area.y) / natural.h}%`,
+                width: `${(100 * area.width) / natural.w}%`,
+                height: `${(100 * area.height) / natural.h}%`,
+              }}
+            />
+          )}
+        </div>
+        <p className="truncate" title={path}>
+          {path} · Area {formatArea(area)}
+        </p>
+      </div>
+    );
   return (
     <div className="mb-1.5 flex items-center gap-2 border-l-2 border-primary/60 pl-2">
       <img src={url} alt="" className="h-10 max-w-16 object-contain" />
@@ -133,7 +165,7 @@ function Editor({
       ) : draft.region ? (
         <RegionRef url={regionUrl} page={draft.page} text={draft.context} />
       ) : draft.image ? (
-        <ImageRef path={draft.image} url={imageUrl(draft.image)} />
+        <ImageRef path={draft.image} url={imageUrl(draft.image)} area={draft.area} />
       ) : draft.quote ? (
         <Quote text={draft.quote} page={draft.page} />
       ) : (
@@ -216,7 +248,7 @@ export function AnnotationsPanel({
                     title="Edit"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDraft({ index: i, quote: a.quote, context: a.context, page: a.page, image: a.image, region: a.region, checked: a.checked, answer: a.answer, comment: a.comment });
+                      onDraft({ index: i, quote: a.quote, context: a.context, page: a.page, image: a.image, area: a.area, region: a.region, checked: a.checked, answer: a.answer, comment: a.comment });
                     }}
                   >
                     <Pencil />
@@ -241,7 +273,7 @@ export function AnnotationsPanel({
               ) : a.region ? (
                 <RegionRef url={imageUrl(a.region)} page={a.page} text={a.context} />
               ) : a.image ? (
-                <ImageRef path={a.image} url={imageUrl(a.image)} />
+                <ImageRef path={a.image} url={imageUrl(a.image)} area={a.area} />
               ) : (
                 a.quote && <Quote text={a.quote} page={a.page} />
               )}

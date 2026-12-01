@@ -45,6 +45,21 @@ describe("annotations", () => {
     );
   });
 
+  it("round-trips areas of images", () => {
+    const list = [
+      { quote: "", image: "images/loss.png", area: { x: 120, y: 40, width: 200, height: 150 }, comment: "Larger labels." },
+      { quote: "", image: "images/loss.png", comment: "The full image." },
+      { quote: "", comment: "Area: 1, 2, 3, 4" },
+    ];
+    expect(parseAnnotations(serializeAnnotations(list))).toEqual(list);
+    expect(serializeAnnotations(list.slice(0, 1))).toBe(
+      "# Annotations\n\n## 1\n\nImage: images/loss.png\n\nArea: 120, 40, 200, 150\n\nLarger labels.\n"
+    );
+    expect(parseAnnotations("## 1\n\nImage: a.png\n\nArea: 1, 2\n")).toEqual([
+      { quote: "", image: "a.png", comment: "Area: 1, 2" },
+    ]);
+  });
+
   it("round-trips checkboxes", () => {
     const list = [
       { quote: "Redis", checked: true, context: "Which cache should we use?", comment: "" },

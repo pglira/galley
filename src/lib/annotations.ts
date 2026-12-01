@@ -14,8 +14,13 @@
 //
 //   Image: images/loss.png
 //
-// The path is the image path as it is written in the document. An annotation
-// of a checkbox in a task list has a checked line instead of the quote, with
+// The path is the image path as it is written in the document. An area line
+// can follow, for an annotation of a rectangle of the image: left, top, width
+// and height in pixels of the image, from its top left corner:
+//
+//   Area: 120, 40, 200, 150
+//
+// An annotation of a checkbox in a task list has a checked line instead of the quote, with
 // the state that the reviewer set and the text of the option:
 //
 //   Checked: [x] the option
@@ -44,12 +49,20 @@
 //
 //   Context: the text inside the region
 //
-// An annotation
-// without a quote, an image or a region refers to the full document. The context line
-// is optional: it locates a quote that occurs more than once in the document.
-// A comment line that starts with ">", "Context:", "Page:", "Region:", "Image:", "Checked:" or "Answer:", or looks like a "## N"
-// heading, gets a Markdown escape ("\\"), so that it reads back as comment
+// An annotation without a quote, an image or a region refers to the full
+// document. The context line is optional: it locates a quote that occurs more
+// than once in the document. A comment line that starts with ">", "Context:",
+// "Page:", "Region:", "Image:", "Area:", "Checked:" or "Answer:", or looks
+// like a "## N" heading, gets a Markdown escape ("\\"), so that it reads back as comment
 // text.
+
+// A rectangle of an image, in pixels of the image, from its top left corner.
+export interface ImageArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface Annotation {
   quote: string;
@@ -59,6 +72,9 @@ export interface Annotation {
   page?: number;
   // The path of the annotated image, as it is written in the document.
   image?: string;
+  // The annotated rectangle of the image. Without it, the annotation refers
+  // to the full image.
+  area?: ImageArea;
   // The path of the screenshot of an annotated region, relative to the
   // snapshot directory. The context is the text inside the region.
   region?: string;
@@ -73,13 +89,19 @@ export interface Annotation {
 
 const HEADING = /^##\s+\d+\s*$/;
 // A comment line that needs one more backslash, with any backslashes it has.
-const ESCAPED = /^\\*(>|Context:|Page:|Region:|Image:|Checked:|Answer:|##\s+\d+\s*$)/;
+const ESCAPED = /^\\*(>|Context:|Page:|Region:|Image:|Area:|Checked:|Answer:|##\s+\d+\s*$)/;
 const CONTEXT = /^Context:\s*/;
 const PAGE = /^Page:\s*(\d+)\s*$/;
 const REGION = /^Region:\s*/;
 const IMAGE = /^Image:\s*/;
+const AREA = /^Area:\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*$/;
 const ANSWER = /^Answer:\s*/;
 const CHECKED = /^Checked:\s*\[([ xX])\]\s*(.*)$/;
+
+// The area as it is written in the area line: "x, y, width, height".
+export function formatArea(a: ImageArea): string {
+  return [a.x, a.y, a.width, a.height].map((n) => Math.round(n)).join(", ");
+}
 
 function escapeLine(line: string): string {
   return ESCAPED.test(line) ? `\\${line}` : line;
@@ -98,6 +120,7 @@ export function parseAnnotations(text: string): Annotation[] {
     while (i < lines.length && !lines[i].trim()) i++;
     const first = lines[i] ?? "";
     let image: string | undefined;
+    let area: ImageArea | undefined;
     let answer = false;
     let checked: boolean | undefined;
     const quote: string[] = [];
@@ -109,6 +132,13 @@ export function parseAnnotations(text: string): Annotation[] {
     } else if (IMAGE.test(first)) {
       image = first.replace(IMAGE, "").trim();
       i++;
+      let j = i;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const r = j < lines.length ? AREA.exec(lines[j]) : null;
+      if (r) {
+        area = { x: Number(r[1]), y: Number(r[2]), width: Number(r[3]), height: Number(r[4]) };
+        i = j + 1;
+      }
     } else if (ANSWER.test(first)) {
       answer = true;
       quote.push(first.replace(ANSWER, ""));
@@ -143,6 +173,7 @@ export function parseAnnotations(text: string): Annotation[] {
     if (context) a.context = context;
     if (page) a.page = page;
     if (image) a.image = image;
+    if (area) a.area = area;
     if (region) a.region = region;
     if (checked !== undefined) a.checked = checked;
     if (answer) a.answer = true;
@@ -171,6 +202,7 @@ export function serializeAnnotations(list: Annotation[]): string {
       if (context) parts.push(`Context: ${context}`);
     } else if (a.image) {
       parts.push(`Image: ${a.image}`);
+      if (a.area) parts.push(`Area: ${formatArea(a.area)}`);
     } else if (a.answer) {
       parts.push(`Answer: ${a.quote.replace(/\s+/g, " ").trim()}`);
     } else if (a.checked !== undefined) {

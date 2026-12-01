@@ -12,7 +12,7 @@ import { PdfViewer } from "@/components/PdfViewer";
 import { Viewer, findAnswer, findChoice, type Choice, type Content, type DocImage, type RegionSelection, type TextSelection, type ViewerHandle } from "@/components/Viewer";
 import { DocSearch } from "@/components/DocSearch";
 import { AnnotationsPanel, type Draft } from "@/components/AnnotationsPanel";
-import { ImageViewer } from "@/components/ImageViewer";
+import { ImageViewer, type ImageNote } from "@/components/ImageViewer";
 import { StartScreen } from "@/components/StartScreen";
 import { RulesEditor } from "@/components/RulesEditor";
 import { PdfExportDialog } from "@/components/PdfExportDialog";
@@ -25,7 +25,7 @@ import { NewDocumentDialog } from "@/components/NewDocumentDialog";
 import { useChats } from "@/lib/useChats";
 import { NEW_TASK, newNames } from "@/lib/chat";
 import { tauri, assetUrl, type Galley, type Document, type SearchHit, type Snapshot } from "@/lib/tauri";
-import { parseAnnotations, serializeAnnotations, type Annotation } from "@/lib/annotations";
+import { parseAnnotations, serializeAnnotations, type Annotation, type ImageArea } from "@/lib/annotations";
 import { buildPrompt, copyText } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
 import { dirLabels, isRelativePath, resolveRelative } from "@/lib/paths";
@@ -360,6 +360,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
     if (d.page) entry.page = d.page;
     if (d.region) entry.region = d.region;
     if (d.image) entry.image = d.image;
+    if (d.image && d.area) entry.area = d.area;
     if (d.checked !== undefined) entry.checked = d.checked;
     if (d.answer) entry.answer = true;
     const list = d.index == null ? [...annotations, entry] : annotations.map((a, i) => (i === d.index ? entry : a));
@@ -460,13 +461,15 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
 
   // The annotations of the image that the image viewer shows.
   const shownImage = gallery ? gallery.images[gallery.index] : null;
-  const imageComments = shownImage
-    ? annotations.filter((a) => a.image && a.image === shownImage.path).map((a) => a.comment)
+  const imageNotes: ImageNote[] = shownImage
+    ? annotations.flatMap((a, i) =>
+        a.image && a.image === shownImage.path ? [{ number: i + 1, comment: a.comment, ...(a.area && { area: a.area }) }] : []
+      )
     : [];
   const commentOnImage =
     snapshot && shownImage && shownImage.path && !shownImage.removed
-      ? (comment: string) => {
-          const list = [...annotations, { quote: "", image: shownImage.path, comment }];
+      ? (comment: string, area?: ImageArea) => {
+          const list = [...annotations, { quote: "", image: shownImage.path, ...(area && { area }), comment }];
           saveAnnotations(list);
           setActive(list.length - 1);
         }
@@ -886,7 +889,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
           images={gallery.images}
           index={gallery.index}
           onIndex={(index) => setGallery({ ...gallery, index })}
-          comments={imageComments}
+          notes={imageNotes}
           onComment={commentOnImage}
           onClose={() => setGallery(null)}
         />
