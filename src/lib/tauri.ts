@@ -108,6 +108,18 @@ export const tauri = {
     invoke<string>("write_region_image", png, {
       headers: { root: encodeURIComponent(root), snapshot: encodeURIComponent(snapshot), name: encodeURIComponent(name) },
     }),
+  // Writes an image (for example from the clipboard) into `images/` of a
+  // Markdown snapshot under a free name; returns the path relative to the snapshot.
+  writeImage: (root: string, snapshot: string, name: string, bytes: Uint8Array) =>
+    invoke<string>("write_image", bytes, {
+      headers: { root: encodeURIComponent(root), snapshot: encodeURIComponent(snapshot), name: encodeURIComponent(name) },
+    }),
+  // The image on the clipboard as PNG, or null if the clipboard has no image.
+  clipboardImage: () =>
+    invoke<ArrayBuffer>("clipboard_image").then((b) => (b.byteLength > 0 ? new Uint8Array(b) : null)),
+  // Copies an image file into `images/` of a Markdown snapshot; returns the path relative to the snapshot.
+  importImage: (root: string, snapshot: string, source: string) =>
+    invoke<string>("import_image", { root, snapshot, source }),
   exportPdf: (path: string, page: PageOptions) => invoke<void>("export_pdf", { path, page }),
   savePreferences: (prefs: PreferencesPayload) => invoke<void>("save_preferences", { prefs }),
   loadPreferences: () => invoke<PreferencesPayload>("load_preferences"),

@@ -207,6 +207,54 @@ pub async fn capture_region(rect: crate::capture::Rect, window: tauri::WebviewWi
     Ok(tauri::ipc::Response::new(crate::capture::capture(window, rect).await?))
 }
 
+/// Writes an image into the `images` directory of a Markdown snapshot, for
+/// example an image from the clipboard. Returns its path relative to the
+/// snapshot. The body of the request is the image; the percent-encoded
+/// headers `root`, `snapshot` and `name` give the galley, the snapshot
+/// directory and the file name that Galley makes unique.
+#[tauri::command]
+pub fn write_image(request: tauri::ipc::Request<'_>, open: State<'_, OpenDirs>) -> AppResult<String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::Invalid("the request has no image".into()));
+    };
+    let root = raw_header(&request, "root")?;
+    galley::write_image(
+        &open.get(&root)?,
+        Path::new(&raw_header(&request, "snapshot")?),
+        &raw_header(&request, "name")?,
+        bytes,
+    )
+}
+
+/// The image on the clipboard as PNG, or an empty body if the clipboard has
+/// no image. Only Linux reads the clipboard here; on other platforms the body
+/// is always empty.
+#[tauri::command]
+pub async fn clipboard_image(app: tauri::AppHandle) -> AppResult<tauri::ipc::Response> {
+    let png = crate::copy_image::clipboard_png(&app).map_err(|e| AppError::Invalid(format!("clipboard: {e}")))?;
+    Ok(tauri::ipc::Response::new(png.unwrap_or_default()))
+}
+
+/// Copies an image file into the `images` directory of a Markdown snapshot.
+/// Returns its path relative to the snapshot.
+#[tauri::command]
+pub fn import_image(root: String, snapshot: String, source: String, open: State<'_, OpenDirs>) -> AppResult<String> {
+    galley::import_image(&open.get(&root)?, Path::new(&snapshot), Path::new(&source))
+}
+
+/// The percent-decoded header `key` of a request with a raw body.
+fn raw_header(request: &tauri::ipc::Request<'_>, key: &str) -> AppResult<String> {
+    let value = request
+        .headers()
+        .get(key)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| AppError::Invalid(format!("the request has no {key}")))?;
+    percent_encoding::percent_decode_str(value)
+        .decode_utf8()
+        .map(|v| v.into_owned())
+        .map_err(|_| AppError::Invalid(format!("the {key} is not UTF-8")))
+}
+
 /// Writes the screenshot of a region annotation into the `annotations`
 /// directory of a snapshot. Returns its path relative to the snapshot. The
 /// body of the request is the PNG; the percent-encoded headers `root`,
@@ -217,17 +265,7 @@ pub fn write_region_image(request: tauri::ipc::Request<'_>, open: State<'_, Open
     let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
         return Err(AppError::Invalid("the request has no PNG".into()));
     };
-    let header = |key: &str| -> AppResult<String> {
-        let value = request
-            .headers()
-            .get(key)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| AppError::Invalid(format!("the request has no {key}")))?;
-        percent_encoding::percent_decode_str(value)
-            .decode_utf8()
-            .map(|v| v.into_owned())
-            .map_err(|_| AppError::Invalid(format!("the {key} is not UTF-8")))
-    };
+    let header = |key: &str| raw_header(&request, key);
     let root = header("root")?;
     galley::write_region_image(&open.get(&root)?, Path::new(&header("snapshot")?), &header("name")?, png)
 }

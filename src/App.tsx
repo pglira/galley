@@ -983,6 +983,17 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                     onSave={() => void save()}
                     onNewSnapshot={() => doc && onNewSnapshot(doc, snapshot)}
                     width={editorWidth}
+                    onPasteImage={(bytes, name) => tauri.writeImage(root, snapshot.path, name, bytes)}
+                    onPickImage={async () => {
+                      const picked = await openDialog({
+                        title: "Insert an image",
+                        multiple: false,
+                        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "svg", "webp"] }],
+                      });
+                      return typeof picked === "string" ? tauri.importImage(root, snapshot.path, picked) : null;
+                    }}
+                    readClipboardImage={tauri.clipboardImage}
+                    onError={setError}
                   />
                   <ResizeHandle
                     side="left"

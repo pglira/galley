@@ -22,6 +22,9 @@ pub const DOCUMENT_FILE: &str = "document.md";
 pub const PDF_FILE: &str = "document.pdf";
 pub const ANNOTATIONS_FILE: &str = "annotations.md";
 pub const REGIONS_DIR: &str = "annotations";
+pub const IMAGES_DIR: &str = "images";
+/// The file extensions of the images that write mode adds to a snapshot.
+const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
 pub const RULES_TEMPLATE: &str = include_str!("GALLEY.md");
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -396,6 +399,57 @@ pub fn new_snapshot(root: &Path, from: &Path) -> AppResult<String> {
     Ok(name)
 }
 
+/// A free file name in `dir` from `name`: the characters other than ASCII
+/// letters, digits, `-`, `_` and `.` become `-`, the extension is lowercase
+/// and must be an image extension, and a name that exists gets `-2`, `-3`
+/// and so on before the extension.
+fn free_image_name(dir: &Path, name: &str) -> AppResult<String> {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    let ext = ext.to_ascii_lowercase();
+    if !IMAGE_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(AppError::Invalid(format!("{name} is not a PNG, JPEG, GIF, SVG or WebP image")));
+    }
+    let stem: String = stem
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .collect();
+    let stem = stem.trim_matches('-');
+    let stem = if stem.is_empty() { "image" } else { stem };
+    let mut candidate = format!("{stem}.{ext}");
+    let mut n = 2;
+    while dir.join(&candidate).exists() {
+        candidate = format!("{stem}-{n}.{ext}");
+        n += 1;
+    }
+    Ok(candidate)
+}
+
+/// Writes the image `bytes` into the `images` directory of a Markdown
+/// snapshot under a free name from `name` (see `free_image_name`). Returns
+/// the path relative to the snapshot, for example `images/plot.png`.
+pub fn write_image(root: &Path, snapshot: &Path, name: &str, bytes: &[u8]) -> AppResult<String> {
+    let snap = snapshot_dir(root, snapshot)?;
+    if !snap.join(DOCUMENT_FILE).is_file() {
+        return Err(AppError::Invalid(format!("{} has no {DOCUMENT_FILE}", snap.display())));
+    }
+    let dir = snap.join(IMAGES_DIR);
+    std::fs::create_dir_all(&dir)?;
+    let file = free_image_name(&dir, name)?;
+    std::fs::write(dir.join(&file), bytes)?;
+    Ok(format!("{IMAGES_DIR}/{file}"))
+}
+
+/// Copies the image file `source` (any path) into the `images` directory of
+/// a Markdown snapshot. Returns the path relative to the snapshot.
+pub fn import_image(root: &Path, snapshot: &Path, source: &Path) -> AppResult<String> {
+    let name = source
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| AppError::Invalid(format!("{} has no file name", source.display())))?;
+    let bytes = std::fs::read(source)?;
+    write_image(root, snapshot, name, &bytes)
+}
+
 /// Deletes a document directory with all its snapshots.
 pub fn delete_document(root: &Path, document: &Path) -> AppResult<()> {
     std::fs::remove_dir_all(document_dir(root, document)?)?;
@@ -478,6 +532,32 @@ mod tests {
         assert!(write_document(dir.path(), &q, "x").is_err());
         assert!(!q.join(DOCUMENT_FILE).exists());
         assert!(write_document(dir.path(), &dir.path().join("r"), "x").is_err());
+    }
+
+    #[test]
+    fn write_image_uses_free_safe_names() {
+        let dir = tempdir().unwrap();
+        let p = snapshot(dir.path(), "r", "01");
+        assert_eq!(write_image(dir.path(), &p, "My Plot.PNG", b"a").unwrap(), "images/My-Plot.png");
+        assert_eq!(write_image(dir.path(), &p, "My Plot.png", b"b").unwrap(), "images/My-Plot-2.png");
+        assert_eq!(write_image(dir.path(), &p, "../x.svg", b"c").unwrap(), "images/x.svg");
+        assert_eq!(fs::read(p.join("images/My-Plot-2.png")).unwrap(), b"b");
+        assert!(write_image(dir.path(), &p, "run.sh", b"d").is_err());
+        let q = dir.path().join("r/02");
+        fs::create_dir_all(&q).unwrap();
+        fs::write(q.join(PDF_FILE), "%PDF").unwrap();
+        assert!(write_image(dir.path(), &q, "a.png", b"e").is_err());
+    }
+
+    #[test]
+    fn import_image_copies_a_file() {
+        let dir = tempdir().unwrap();
+        let p = snapshot(dir.path(), "r", "01");
+        let other = tempdir().unwrap();
+        let src = other.path().join("fig.jpg");
+        fs::write(&src, "jpg").unwrap();
+        assert_eq!(import_image(dir.path(), &p, &src).unwrap(), "images/fig.jpg");
+        assert_eq!(fs::read_to_string(p.join("images/fig.jpg")).unwrap(), "jpg");
     }
 
     #[test]

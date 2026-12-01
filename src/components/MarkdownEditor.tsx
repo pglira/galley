@@ -1,7 +1,7 @@
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Prec } from "@codemirror/state";
+import { Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useMemo, useRef } from "react";
@@ -16,6 +16,11 @@ interface Props {
   // "large" has the font of the editor setting (`--font-editor` and
   // `--editor-font-size`) and no border, for an editor that fills a pane.
   size?: "small" | "large";
+  // More extensions, for example key bindings. They must keep their identity
+  // across renders.
+  extensions?: Extension[];
+  // Receives the view of the editor once it exists.
+  onView?: (view: EditorView) => void;
 }
 
 // Colors of the Markdown syntax. They use the color tokens of the app, so
@@ -59,7 +64,7 @@ const largeTheme = EditorView.theme({
 });
 
 // A plain text editor for Markdown with syntax colors (CodeMirror).
-export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "small" }: Props) {
+export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "small", extensions: extra, onView }: Props) {
   // The keymap reads the latest callback through a ref, so the extensions
   // stay the same across renders.
   const submit = useRef(onSubmit);
@@ -84,8 +89,9 @@ export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "sm
           },
         ]),
       ),
+      ...(extra ?? []),
     ],
-    [size],
+    [size, extra],
   );
 
   return (
@@ -97,6 +103,7 @@ export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "sm
       onChange={onChange}
       editable={!disabled}
       extensions={extensions}
+      onCreateEditor={onView}
       basicSetup={{
         lineNumbers: false,
         foldGutter: false,

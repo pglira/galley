@@ -58,3 +58,26 @@ fn copy_to_clipboard<R: Runtime>(app: &tauri::AppHandle<R>, path: &std::path::Pa
     clipboard.store();
     Ok(())
 }
+
+/// Returns the image on the clipboard as PNG, or none if the clipboard has
+/// no image. WebKitGTK does not give the image to the paste event of the
+/// page, so the editor of write mode reads it here.
+#[cfg(target_os = "linux")]
+pub fn clipboard_png<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        let png = clipboard
+            .wait_for_image()
+            .map(|pixbuf| pixbuf.save_to_bufferv("png", &[]).map_err(|e| e.to_string()))
+            .transpose();
+        let _ = tx.send(png);
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv().map_err(|e| e.to_string())?
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn clipboard_png<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+    Ok(None)
+}

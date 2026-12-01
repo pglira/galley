@@ -4,19 +4,19 @@
 
 Galley is a Tauri desktop app to review Markdown and PDF documents from AI agents. It opens a **galley directory**, shows its documents and snapshots, lets the user annotate text, diffs snapshots, and copies a prompt for the agent. See `README.md` for the workflow and `PLAN.md` for the scope.
 
-Galley is a fork of Marky. Keep the scope small: the only editors are write mode for Markdown documents (`src/components/WritePane.tsx`: source next to the live preview, saved with `Ctrl S`) and the editor for `GALLEY.md`. Files are the main channel to the agent: **Copy prompt** works for agents in containers and on remote hosts. **Send prompt** to a local Claude Code (`claude` command) is the only agent integration. The annotations are the channel: there is no chat; the panel shows the output of the agent read only. The only free text is the initial prompt of a new document (`src/components/NewDocumentDialog.tsx`, from the document list).
+Galley is a fork of Marky. Keep the scope small: the only editors are write mode for Markdown documents (`src/components/WritePane.tsx`: source next to the live preview, a strip of format buttons from `src/lib/mdCommands.ts`, saved with `Ctrl S`) and the editor for `GALLEY.md`. Files are the main channel to the agent: **Copy prompt** works for agents in containers and on remote hosts. **Send prompt** to a local Claude Code (`claude` command) is the only agent integration. The annotations are the channel: there is no chat; the panel shows the output of the agent read only. The only free text is the initial prompt of a new document (`src/components/NewDocumentDialog.tsx`, from the document list).
 
 ## Galley directory
 
 ```
 <root>/GALLEY.md                         rules for the agent (template: src-tauri/src/GALLEY.md)
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/document.md     agent (or document.pdf); the user in write mode
-<root>/<YYYY-MM-DD_HHMM_name>/<NN>/images/         agent
+<root>/<YYYY-MM-DD_HHMM_name>/<NN>/images/         agent; new images from the user in write mode
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/annotations.md  Galley
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/annotations/    Galley (screenshots of region annotations)
 ```
 
-- Galley writes `annotations.md`, the screenshots in `annotations/` and `GALLEY.md`. On request, it writes `document.md` (write mode), copies a snapshot without its annotations to the next number (**New snapshot**), and deletes documents and snapshots. It never writes a PDF document or the images. Saving `annotations.md` deletes the screenshots that it does not refer to.
+- Galley writes `annotations.md`, the screenshots in `annotations/` and `GALLEY.md`. On request, it writes `document.md` (write mode), copies a snapshot without its annotations to the next number (**New snapshot**), and deletes documents and snapshots. In write mode, it also adds images to `images/` (paste with `Ctrl V`, or the image button). It never writes a PDF document or changes an existing image. Saving `annotations.md` deletes the screenshots that it does not refer to.
 - Prompts for the agent use only paths relative to the galley root. The agent can see the directory under another absolute path (container, SSH host).
 - The format of `annotations.md` is documented in `src-tauri/src/GALLEY.md` and implemented in `src/lib/annotations.ts`. Change both together.
 
@@ -30,7 +30,7 @@ Tauri v2 (Rust), `claude-codes` (Claude Code stream-json protocol), Vite + React
 - `src-tauri/src/commands.rs` — Tauri commands; the open roots live in `OpenDirs` managed state. Commands on a galley take its root, which must be open.
 - `src-tauri/src/protocol.rs` — the `galley` URI scheme for the images of the open galleys.
 - `src-tauri/src/capture.rs` — screenshots of a rectangle of the webview through WebKitGTK (Linux) for region annotations (`src/lib/region.ts`).
-- `src-tauri/src/copy_image.rs` — **Copy Image** in the context menu of WebKitGTK (Linux): for a `galley` image, it puts the pixels of the image file on the clipboard.
+- `src-tauri/src/copy_image.rs` — **Copy Image** in the context menu of WebKitGTK (Linux): for a `galley` image, it puts the pixels of the image file on the clipboard. It also reads the clipboard image for a paste in write mode, because WebKitGTK does not give it to the paste event.
 - `src-tauri/src/chat.rs` — chat with Claude Code: one `claude` process (stream-json, `claude-codes` crate) per chat in the galley root, with `--dangerously-skip-permissions`. The chat id is the session id; `--resume` continues a session after a restart. Events go to the frontend as the `chat` Tauri event. The history comes from the transcript of `claude`. The sessions of the documents are in the settings (`chat_sessions`).
 - `src-tauri/src/pdf.rs` — PDF export through WebKitGTK (Linux); other platforms use the print dialog.
 - `src/App.tsx` — `AppShell` holds the tabs (`src/components/TabBar.tsx`), one per open galley. `GalleyView` holds the state of one galley: selection, diff, annotations. The shown galley polls `scan_dir` every 2 s (works on sshfs and container volumes, where file events do not).
