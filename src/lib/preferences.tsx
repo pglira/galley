@@ -19,6 +19,8 @@ export interface Preferences {
   editorFont: string;
   // The font size of the editor of write mode, in CSS pixels.
   editorFontSize: number;
+  // True if the preview of write mode follows the cursor of the editor.
+  followCursor: boolean;
   // The options of the PDF export.
   pdf: PdfOptions;
   // The model of the chat with `claude`; empty for the default model.
@@ -39,6 +41,7 @@ const DEFAULTS: Preferences = {
   docFont: DOC_FONT_DEFAULT,
   editorFont: EDITOR_FONT_DEFAULT,
   editorFontSize: 14,
+  followCursor: true,
   pdf: PDF_DEFAULTS,
   chatModel: "",
   chatHeight: 360,
@@ -78,6 +81,7 @@ interface Ctx extends Preferences {
   setDocFont: (id: string) => void;
   setEditorFont: (id: string) => void;
   setEditorFontSize: (size: number) => void;
+  setFollowCursor: (v: boolean) => void;
   setPdf: (options: PdfOptions) => void;
   setChatModel: (model: string) => void;
   setChatHeight: (height: number) => void;
@@ -124,6 +128,7 @@ function persistToBackend(prefs: Preferences) {
       doc_font: prefs.docFont,
       editor_font: prefs.editorFont,
       editor_font_size: prefs.editorFontSize,
+      follow_cursor: prefs.followCursor,
       pdf: prefs.pdf,
       chat_model: prefs.chatModel,
       chat_height: prefs.chatHeight,
@@ -152,6 +157,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         if (backend.doc_font != null) next.docFont = backend.doc_font;
         if (backend.editor_font != null) next.editorFont = backend.editor_font;
         if (backend.editor_font_size != null) next.editorFontSize = clampEditorFontSize(backend.editor_font_size);
+        if (backend.follow_cursor != null) next.followCursor = backend.follow_cursor;
         if (backend.pdf != null) next.pdf = normalizePdfOptions(backend.pdf);
         if (backend.chat_model != null) next.chatModel = backend.chat_model;
         if (backend.chat_height != null) next.chatHeight = backend.chat_height;
@@ -187,6 +193,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
   const setEditorFontSize = React.useCallback(
     (size: number) => update((p) => ({ ...p, editorFontSize: clampEditorFontSize(size) })),
+    [update],
+  );
+
+  const setFollowCursor = React.useCallback(
+    (v: boolean) => update((p) => ({ ...p, followCursor: v })),
     [update],
   );
 
@@ -290,6 +301,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       setDocFont,
       setEditorFont,
       setEditorFontSize,
+      setFollowCursor,
       setPdf,
       setChatModel,
       setChatHeight,
@@ -309,6 +321,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       setDocFont,
       setEditorFont,
       setEditorFontSize,
+      setFollowCursor,
       setPdf,
       setChatModel,
       setChatHeight,

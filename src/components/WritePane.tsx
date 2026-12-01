@@ -22,6 +22,7 @@ import {
   Italic,
   Link,
   List,
+  LocateFixed,
   ListOrdered,
   ListTodo,
   Save,
@@ -37,6 +38,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { cn } from "@/lib/utils";
+import { usePreferences } from "@/lib/preferences";
 import { imageFiles, pastedName } from "@/lib/pasteImage";
 import {
   alertBlock,
@@ -86,6 +88,8 @@ interface Props {
   // relative to the snapshot, or null if no file was selected.
   onPickImage: () => Promise<string | null>;
   onError: (message: string) => void;
+  // Receives the line of the cursor (from 0) after each move of the cursor.
+  onCursorLine: (line: number) => void;
 }
 
 type Command = (state: EditorState) => TransactionSpec;
@@ -177,10 +181,12 @@ export function WritePane({
   readClipboardFiles,
   onImportImage,
   onError,
+  onCursorLine,
 }: Props) {
+  const { followCursor, setFollowCursor } = usePreferences();
   const [view, setView] = useState<EditorView | null>(null);
-  const handlers = useRef({ onPasteImage, readClipboardImage, readClipboardFiles, onImportImage, onError });
-  handlers.current = { onPasteImage, readClipboardImage, readClipboardFiles, onImportImage, onError };
+  const handlers = useRef({ onPasteImage, readClipboardImage, readClipboardFiles, onImportImage, onError, onCursorLine });
+  handlers.current = { onPasteImage, readClipboardImage, readClipboardFiles, onImportImage, onError, onCursorLine };
 
   const run = (command: Command) => {
     if (!view) return;
@@ -211,6 +217,10 @@ export function WritePane({
           { key: "Mod-k", run: bind(insertLink) },
         ])
       ),
+      EditorView.updateListener.of((u) => {
+        if (!u.selectionSet && !u.docChanged) return;
+        handlers.current.onCursorLine(u.state.doc.lineAt(u.state.selection.main.head).number - 1);
+      }),
       EditorView.domEventHandlers({
         // The sources of an image, in this order: an image file in the paste
         // event; image files as file URIs or paths in the paste event; if the
@@ -257,6 +267,21 @@ export function WritePane({
           <span className={cn("ml-2", dirty ? "text-primary" : "invisible")}>● unsaved</span>
         </span>
         <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            className={cn("text-[13px]", !followCursor && "text-muted-foreground")}
+            aria-pressed={followCursor}
+            onClick={() => setFollowCursor(!followCursor)}
+            title={
+              followCursor
+                ? "The document follows the cursor: click to stop"
+                : "Let the document follow the cursor"
+            }
+          >
+            <LocateFixed className={cn(followCursor && "text-primary")} />
+            Follow cursor
+          </Button>
           <Button
             variant="ghost"
             size="xs"
@@ -348,7 +373,10 @@ export function WritePane({
         onSubmit={onSave}
         size="large"
         extensions={extensions}
-        onView={setView}
+        onView={(v) => {
+          setView(v);
+          onCursorLine(v.state.doc.lineAt(v.state.selection.main.head).number - 1);
+        }}
       />
     </div>
   );

@@ -30,6 +30,9 @@ pub struct Settings {
     /// The font size of the editor of write mode, in CSS pixels.
     #[serde(default)]
     pub editor_font_size: Option<u32>,
+    /// True if the preview of write mode follows the cursor of the editor.
+    #[serde(default)]
+    pub follow_cursor: Option<bool>,
     /// The options of the PDF export. The frontend checks the values.
     #[serde(default)]
     pub pdf: Option<serde_json::Value>,

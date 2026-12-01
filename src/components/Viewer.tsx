@@ -15,6 +15,7 @@ import type { Annotation } from "@/lib/annotations";
 import { headingTarget, KEY_TARGETS, navAction, scrollDistance, SPACE_TARGETS } from "@/lib/navigation";
 import { textInRect, trackRegion } from "@/lib/region";
 import { DiffGutter } from "@/components/DiffGutter";
+import { blockForLine, parseSourceMap, scrollForBlock } from "@/lib/cursorSync";
 
 // The text of the document in a snapshot.
 export interface Content {
@@ -102,7 +103,13 @@ interface Props {
   // Receives the indexes of the annotations whose quote or image is not in
   // the document, after each change of the marks.
   onDetached?: (indexes: number[]) => void;
+  // A line of the Markdown source (from 0): the block of the line shows a
+  // mark, and the document scrolls to it if it is not in the middle of the
+  // view. Null for no line.
+  syncLine?: number | null;
 }
+
+const CURSOR_BLOCK = "galley-cursor-block";
 
 const ANNOTATION_SELECTOR = "mark.galley-annotation";
 // A formula with a part of the quote of an annotation.
@@ -245,6 +252,7 @@ export function Viewer({
   handleRef,
   onRendered,
   onDetached,
+  syncLine = null,
 }: Props) {
   const internalRef = React.useRef<HTMLElement>(null);
   const ref = (articleRef ?? internalRef) as React.RefObject<HTMLElement | null>;
@@ -397,6 +405,44 @@ export function Viewer({
     callbacks.current.onDetached?.(detached);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderNonce, annotations, activeAnnotation]);
+
+  // Mark the block of the source line `syncLine` with a bar in the margin of
+  // the paper, and scroll to the block if it is not in the middle of the view.
+  const cursorBarRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const root = ref.current;
+    const scroller = scrollerRef.current;
+    const bar = cursorBarRef.current;
+    if (!root || !scroller || !bar) return;
+    root.querySelectorAll(`.${CURSOR_BLOCK}`).forEach((el) => el.classList.remove(CURSOR_BLOCK));
+    bar.hidden = true;
+    if (syncLine == null) return;
+    const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-source-map]"));
+    const i = blockForLine(blocks.map((b) => parseSourceMap(b.getAttribute("data-source-map"))), syncLine);
+    if (i < 0) return;
+    const block = blocks[i];
+    block.classList.add(CURSOR_BLOCK);
+    const place = () => {
+      const paper = bar.parentElement;
+      if (!paper) return;
+      const base = paper.getBoundingClientRect().top;
+      const rect = block.getBoundingClientRect();
+      bar.style.top = `${rect.top - base}px`;
+      bar.style.height = `${rect.height}px`;
+      bar.hidden = false;
+    };
+    place();
+    const view = scroller.getBoundingClientRect();
+    const rect = block.getBoundingClientRect();
+    const next = scrollForBlock(scroller.scrollTop, scroller.clientHeight, rect.top - view.top, rect.bottom - view.top);
+    if (next != null && Math.abs(next - scroller.scrollTop) > 1) scroller.scrollTop = next;
+    // Images and diagrams that load later move the block.
+    const observer = new ResizeObserver(place);
+    observer.observe(root);
+    return () => observer.disconnect();
+    // `ref` is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncLine, renderNonce, html]);
 
   // Report text selections and clicks on annotation marks.
   React.useEffect(() => {
@@ -573,6 +619,7 @@ export function Viewer({
           }
         >
           <article ref={ref} className="markdown-body" dangerouslySetInnerHTML={dangerousHtml} />
+          <div ref={cursorBarRef} className="galley-cursor-bar" hidden />
         </div>
       </div>
       {compare && <DiffGutter scrollerRef={scrollerRef} rootRef={ref} nonce={renderNonce} />}

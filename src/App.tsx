@@ -141,6 +141,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
     chatHeight,
     setChatHeight,
     resetChatHeight,
+    followCursor,
   } = usePreferences();
   const [chatOpen, setChatOpenState] = useState(false);
   // The output of the agent is part of the right sidebar, which shows with it.
@@ -160,6 +161,8 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   // The text that the preview shows, some time after the last change.
   const [preview, setPreview] = useState<{ filePath: string; text: string } | null>(null);
   const [editorWidth, setEditorWidth] = useState<number | null>(null);
+  // The line of the cursor of the editor (from 0), which the preview follows.
+  const [cursorLine, setCursorLine] = useState<number | null>(null);
   // The action that waits for a decision about the unsaved changes.
   const [pending, setPending] = useState<(() => void) | null>(null);
   const saveRef = useRef<(() => void) | null>(null);
@@ -1019,6 +1022,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                     readClipboardFiles={tauri.clipboardFiles}
                     onImportImage={(source) => tauri.importImage(root, snapshot.path, source)}
                     onError={setError}
+                    onCursorLine={setCursorLine}
                   />
                   <ResizeHandle
                     side="left"
@@ -1045,6 +1049,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                   handleRef={viewerRef}
                   onRendered={() => setContentNonce((n) => n + 1)}
                   onDetached={onDetached}
+                  syncLine={writeOn && followCursor && !compare ? cursorLine : null}
                 />
               </div>
             </>

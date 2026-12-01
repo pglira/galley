@@ -364,6 +364,8 @@
   color: var(--foreground);
   max-width: var(--paper-width, 860px);
   margin: 1.5rem auto;
+  /* The bar of the block of the cursor is placed in the paper. */
+  position: relative;
   box-shadow: 0 2px 18px rgb(0 0 0 / 0.45);
 }
 /* Images scale with the text size, as in a browser. */
@@ -518,6 +520,19 @@
   pointer-events: none;
   border: 2px dashed var(--primary);
   background: color-mix(in oklch, var(--primary) 8%, transparent);
+}
+/* The block of the line of the cursor in write mode: a bar in the left
+   margin of the paper, at the height of the block. */
+.galley-cursor-bar {
+  position: absolute;
+  left: 0.75rem;
+  width: 3px;
+  background: var(--primary);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.galley-capture .galley-cursor-bar {
+  display: none;
 }
 /* While Galley takes a screenshot of a region, the marks of the annotations
    and the search do not show. */

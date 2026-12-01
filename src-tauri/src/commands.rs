@@ -309,6 +309,7 @@ pub struct PreferencesPayload {
     pub doc_font: Option<String>,
     pub editor_font: Option<String>,
     pub editor_font_size: Option<u32>,
+    pub follow_cursor: Option<bool>,
     pub pdf: Option<serde_json::Value>,
     pub chat_model: Option<String>,
     pub chat_height: Option<u32>,
@@ -326,6 +327,7 @@ pub fn save_preferences(prefs: PreferencesPayload) -> AppResult<()> {
         s.doc_font = prefs.doc_font;
         s.editor_font = prefs.editor_font;
         s.editor_font_size = prefs.editor_font_size;
+        s.follow_cursor = prefs.follow_cursor;
         s.pdf = prefs.pdf;
         s.chat_model = prefs.chat_model;
         s.chat_height = prefs.chat_height;
@@ -345,6 +347,7 @@ pub fn load_preferences() -> PreferencesPayload {
         doc_font: s.doc_font,
         editor_font: s.editor_font,
         editor_font_size: s.editor_font_size,
+        follow_cursor: s.follow_cursor,
         pdf: s.pdf,
         chat_model: s.chat_model,
         chat_height: s.chat_height,

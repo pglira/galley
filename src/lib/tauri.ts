@@ -46,6 +46,7 @@ export interface PreferencesPayload {
   doc_font: string | null;
   editor_font: string | null;
   editor_font_size: number | null;
+  follow_cursor: boolean | null;
   pdf: unknown;
   chat_model: string | null;
   chat_height: number | null;
