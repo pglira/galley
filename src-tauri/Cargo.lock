@@ -1168,12 +1168,17 @@ name = "galley"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "block2",
  "cairo-rs",
  "claude-codes",
  "dirs 5.0.1",
  "gio",
  "glib",
  "gtk",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "parking_lot",
  "percent-encoding",
  "serde",

@@ -1,8 +1,8 @@
 //! Screenshots of a rectangle of the webview, as PNG. The rectangle is in
 //! CSS pixels of the visible area. The PNG has the resolution of the screen.
 //!
-//! Only Linux (WebKitGTK) supports this. Other platforms return
-//! `AppError::Unsupported`.
+//! Linux (WebKitGTK) and macOS (WKWebView) support this. Other platforms
+//! return `AppError::Unsupported`.
 
 use crate::error::{AppError, AppResult};
 use tauri::WebviewWindow;
@@ -59,7 +59,44 @@ fn crop(surface: &cairo::Surface, rect: Rect) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+pub async fn capture(window: WebviewWindow, rect: Rect) -> AppResult<Vec<u8>> {
+    use block2::RcBlock;
+    use objc2_app_kit::NSImage;
+    use objc2_foundation::{NSError, NSPoint, NSRect, NSSize};
+    use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
+    use std::sync::mpsc;
+
+    if rect.width < 1.0 || rect.height < 1.0 {
+        return Err(AppError::Invalid("the region is empty".into()));
+    }
+    let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
+    window
+        .with_webview(move |webview| unsafe {
+            let view = &*webview.inner().cast::<WKWebView>();
+            let mtm = objc2::MainThreadMarker::new_unchecked();
+            let config = WKSnapshotConfiguration::new(mtm);
+            // The rectangle is in the coordinates of the web view, which are
+            // CSS pixels with the origin at the top left.
+            config.setRect(NSRect::new(NSPoint::new(rect.x, rect.y), NSSize::new(rect.width, rect.height)));
+            let done = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+                let result = match image.as_ref() {
+                    Some(image) => crate::macos::image_png(image),
+                    None => Err(error.as_ref().map_or("no image".into(), |e| e.localizedDescription().to_string())),
+                };
+                let _ = tx.send(result);
+            });
+            view.takeSnapshotWithConfiguration_completionHandler(Some(&config), &done);
+        })
+        .map_err(|e| AppError::Other(e.into()))?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| AppError::Other(e.into()))?
+        .map_err(|_| AppError::Invalid("the screenshot stopped without a result".into()))?
+        .map_err(|e| AppError::Other(anyhow::anyhow!("screenshot failed: {e}")))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub async fn capture(_window: WebviewWindow, _rect: Rect) -> AppResult<Vec<u8>> {
     Err(AppError::Unsupported)
 }

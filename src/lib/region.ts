@@ -16,6 +16,9 @@ export function trackRegion(root: HTMLElement, bounds: () => DOMRect, onRegion: 
     if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     e.stopPropagation();
+    // On macOS, Ctrl and a click also open the context menu.
+    const noMenu = (c: MouseEvent) => c.preventDefault();
+    window.addEventListener("contextmenu", noMenu, { capture: true });
     window.getSelection()?.removeAllRanges();
     const box = bounds();
     const clampX = (x: number) => Math.min(Math.max(x, box.left), box.right);
@@ -38,6 +41,7 @@ export function trackRegion(root: HTMLElement, bounds: () => DOMRect, onRegion: 
       });
     };
     const end = () => {
+      window.removeEventListener("contextmenu", noMenu, { capture: true });
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       frame.remove();

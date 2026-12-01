@@ -6,12 +6,17 @@ mod copy_image;
 mod error;
 mod fs;
 mod galley;
+#[cfg(target_os = "macos")]
+mod macos;
 mod pdf;
 mod protocol;
 mod settings;
 
 use commands::{InitialDir, OpenDirs};
 use tauri::Manager;
+
+#[cfg(target_os = "macos")]
+pub use macos::use_login_shell_path;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

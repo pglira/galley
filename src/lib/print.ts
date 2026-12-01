@@ -6,9 +6,10 @@ import { type PdfOptions, pageRule, pdfMargins } from "@/lib/pdfOptions";
 
 const PRINT_ID = "print-root";
 
-// WebKitGTK can save a PDF without a print dialog. Other webviews print
-// through the print dialog of the system, which can also save a PDF.
-const DIRECT_PDF = /Linux/.test(navigator.userAgent);
+// WebKitGTK (Linux) and WKWebView (macOS) can save a PDF without a print
+// dialog. Other webviews print through the print dialog of the system, which
+// can also save a PDF.
+const DIRECT_PDF = /Linux|Macintosh/.test(navigator.userAgent);
 
 // Puts document HTML into an element that only the print media shows (see
 // `#print-root` in markdown.css). The document renders on white paper with the

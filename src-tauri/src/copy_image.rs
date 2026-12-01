@@ -77,7 +77,24 @@ pub fn clipboard_png<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Option<Vec
     rx.recv().map_err(|e| e.to_string())?
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Returns the image on the clipboard as PNG, or none if the clipboard has
+/// no image. The editor of write mode reads it here when the paste event of
+/// the page has no image.
+#[cfg(target_os = "macos")]
+pub fn clipboard_png<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
+
+    let pasteboard = NSPasteboard::generalPasteboard();
+    if let Some(png) = pasteboard.dataForType(unsafe { NSPasteboardTypePNG }) {
+        return Ok(Some(png.to_vec()));
+    }
+    match pasteboard.dataForType(unsafe { NSPasteboardTypeTIFF }) {
+        Some(tiff) => crate::macos::tiff_png(&tiff).map(Some),
+        None => Ok(None),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn clipboard_png<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
     Ok(None)
 }
@@ -110,7 +127,23 @@ pub fn clipboard_files<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Vec<Stri
         .collect())
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Returns the local files on the clipboard, for example files that Finder
+/// copied.
+#[cfg(target_os = "macos")]
+pub fn clipboard_files<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Vec<String>, String> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
+
+    let items = NSPasteboard::generalPasteboard().pasteboardItems().unwrap_or_default();
+    Ok(items
+        .iter()
+        .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
+        .filter_map(|u| url::Url::parse(&u.to_string()).ok()?.to_file_path().ok())
+        .filter(|p| p.is_file())
+        .filter_map(|p| p.to_str().map(String::from))
+        .collect())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn clipboard_files<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Vec<String>, String> {
     Ok(Vec::new())
 }

@@ -14,7 +14,7 @@ pub enum AppError {
     #[error("invalid input: {0}")]
     Invalid(String),
 
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    #[cfg_attr(any(target_os = "linux", target_os = "macos"), allow(dead_code))]
     #[error("not supported on this platform")]
     Unsupported,
 
