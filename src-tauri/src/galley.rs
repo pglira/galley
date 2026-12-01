@@ -5,7 +5,7 @@
 //!   GALLEY.md
 //!   <document>/        e.g. 2026-10-09_1430_cache-design
 //!     01/              snapshot
-//!       document.md    written by the agent (or document.pdf)
+//!       document.md    written by the agent (or document.pdf), or by the reviewer in write mode
 //!       images/        written by the agent
 //!       annotations.md written by Galley
 //!       annotations/   screenshots of region annotations, written by Galley
@@ -322,6 +322,80 @@ pub fn write_region_image(root: &Path, snapshot: &Path, name: &str, png: &[u8]) 
     Ok(format!("{REGIONS_DIR}/{name}"))
 }
 
+/// Writes `document.md` of a snapshot atomically. The snapshot must have a
+/// Markdown document: a PDF document is never replaced.
+pub fn write_document(root: &Path, snapshot: &Path, text: &str) -> AppResult<()> {
+    let dir = snapshot_dir(root, snapshot)?;
+    let p = dir.join(DOCUMENT_FILE);
+    if !p.is_file() {
+        return Err(AppError::Invalid(format!("{} has no {DOCUMENT_FILE}", dir.display())));
+    }
+    let tmp = dir.join(format!(".{DOCUMENT_FILE}.tmp"));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, &p)?;
+    Ok(())
+}
+
+/// Copies the directory `from` into `to`, without the annotations of a
+/// snapshot (`annotations.md` and `annotations/`) when `top` is true. The
+/// document files are copied last.
+fn copy_snapshot_files(from: &Path, to: &Path, top: bool) -> AppResult<()> {
+    std::fs::create_dir_all(to)?;
+    let mut entries = std::fs::read_dir(from)?.collect::<Result<Vec<_>, _>>()?;
+    let is_document = |e: &std::fs::DirEntry| top && [DOCUMENT_FILE, PDF_FILE].iter().any(|f| e.file_name() == *f);
+    entries.sort_by_key(|e| is_document(e));
+    for entry in entries {
+        let name = entry.file_name();
+        if top && (name == ANNOTATIONS_FILE || name == REGIONS_DIR) {
+            continue;
+        }
+        let src = entry.path();
+        // Follow symbolic links: the copy holds the content of their targets.
+        let meta = std::fs::metadata(&src)?;
+        if meta.is_dir() {
+            copy_snapshot_files(&src, &to.join(&name), false)?;
+        } else if meta.is_file() {
+            std::fs::copy(&src, to.join(&name))?;
+        }
+    }
+    Ok(())
+}
+
+/// Makes a new snapshot of a document from its snapshot `from`: a copy of
+/// all files of `from` without its annotations, in the directory with the
+/// next free number. The number has the width of the widest snapshot name,
+/// at least two digits. The copy goes into a hidden directory first, which
+/// gets its name at the end, so that a scan never sees a partial snapshot.
+/// Returns the name of the new snapshot.
+pub fn new_snapshot(root: &Path, from: &Path) -> AppResult<String> {
+    let src = snapshot_dir(root, from)?;
+    let doc = src.parent().ok_or_else(|| AppError::Invalid("snapshot without document".into()))?;
+    let names: Vec<String> = subdirs(doc)?
+        .into_iter()
+        .map(|(n, _)| n)
+        .filter(|n| is_snapshot_name(n))
+        .collect();
+    let next = names.iter().filter_map(|n| n.parse::<u64>().ok()).max().unwrap_or(0) + 1;
+    let width = names.iter().map(|n| n.len()).max().unwrap_or(2).max(2);
+    let name = format!("{next:0width$}");
+    let target = doc.join(&name);
+    let tmp = doc.join(format!(".{name}.tmp"));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp)?;
+    }
+    if let Err(e) = copy_snapshot_files(&src, &tmp, true) {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+    // A rename replaces an empty directory, so check for the target first.
+    if target.exists() {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(AppError::Invalid(format!("{} exists already", target.display())));
+    }
+    std::fs::rename(&tmp, &target)?;
+    Ok(name)
+}
+
 /// Deletes a document directory with all its snapshots.
 pub fn delete_document(root: &Path, document: &Path) -> AppResult<()> {
     std::fs::remove_dir_all(document_dir(root, document)?)?;
@@ -390,6 +464,50 @@ mod tests {
         let snaps: Vec<_> = g.documents[0].snapshots.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(snaps, ["01", "02", "10"]);
         assert!(!g.has_rules);
+    }
+
+    #[test]
+    fn write_document_replaces_only_markdown() {
+        let dir = tempdir().unwrap();
+        let p = snapshot(dir.path(), "r", "01");
+        write_document(dir.path(), &p, "# new\n").unwrap();
+        assert_eq!(fs::read_to_string(p.join(DOCUMENT_FILE)).unwrap(), "# new\n");
+        let q = dir.path().join("r/02");
+        fs::create_dir_all(&q).unwrap();
+        fs::write(q.join(PDF_FILE), "%PDF").unwrap();
+        assert!(write_document(dir.path(), &q, "x").is_err());
+        assert!(!q.join(DOCUMENT_FILE).exists());
+        assert!(write_document(dir.path(), &dir.path().join("r"), "x").is_err());
+    }
+
+    #[test]
+    fn new_snapshot_copies_without_annotations() {
+        let dir = tempdir().unwrap();
+        let p = snapshot(dir.path(), "r", "01");
+        snapshot(dir.path(), "r", "02");
+        fs::create_dir_all(p.join("images/sub")).unwrap();
+        fs::write(p.join("images/sub/a.png"), "png").unwrap();
+        fs::write(p.join(ANNOTATIONS_FILE), "# Annotations\n").unwrap();
+        fs::create_dir_all(p.join(REGIONS_DIR)).unwrap();
+        fs::write(p.join(REGIONS_DIR).join("region-1.png"), "png").unwrap();
+        assert_eq!(new_snapshot(dir.path(), &p).unwrap(), "03");
+        let n = dir.path().join("r/03");
+        assert_eq!(fs::read_to_string(n.join(DOCUMENT_FILE)).unwrap(), "# r\n");
+        assert_eq!(fs::read_to_string(n.join("images/sub/a.png")).unwrap(), "png");
+        assert!(!n.join(ANNOTATIONS_FILE).exists());
+        assert!(!n.join(REGIONS_DIR).exists());
+        assert!(!dir.path().join("r/.03.tmp").exists());
+        assert_eq!(new_snapshot(dir.path(), &n).unwrap(), "04");
+    }
+
+    #[test]
+    fn new_snapshot_keeps_the_width_of_names() {
+        let dir = tempdir().unwrap();
+        let p = snapshot(dir.path(), "r", "1");
+        assert_eq!(new_snapshot(dir.path(), &p).unwrap(), "02");
+        snapshot(dir.path(), "r", "099");
+        assert_eq!(new_snapshot(dir.path(), &p).unwrap(), "100");
+        assert!(new_snapshot(dir.path(), &dir.path().join("r")).is_err());
     }
 
     #[test]

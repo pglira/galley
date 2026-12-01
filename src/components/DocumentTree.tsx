@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  CopyPlus,
   Ellipsis,
   FilePlus,
   FolderOpen,
@@ -24,11 +25,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn, formatTime } from "@/lib/utils";
 import { usePreferences } from "@/lib/preferences";
-import type { Galley, Document } from "@/lib/tauri";
+import type { Galley, Document, Snapshot } from "@/lib/tauri";
 
 export interface Selection {
   document: string;
@@ -52,6 +54,8 @@ interface Props {
   onEditRules: () => void;
   onDeleteDocument: (doc: Document) => void;
   onDeleteSnapshots: (doc: Document, names: string[]) => void;
+  // Copies a snapshot without its annotations to the next snapshot number.
+  onNewSnapshot: (doc: Document, from: Snapshot) => void;
   // The search input, below the header.
   search?: React.ReactNode;
   // Search results, which replace the tree when set.
@@ -86,6 +90,7 @@ export function DocumentTree({
   onEditRules,
   onDeleteDocument,
   onDeleteSnapshots,
+  onNewSnapshot,
   search,
   results,
   contents,
@@ -257,6 +262,11 @@ export function DocumentTree({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-auto whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenuItem onSelect={() => onNewSnapshot(doc, snap)}>
+                            <CopyPlus />
+                            New snapshot from snapshot {snap.name}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem
                             variant="destructive"
                             onSelect={() => askDeleteSnapshots(doc, [snap.name], "Delete snapshot?")}

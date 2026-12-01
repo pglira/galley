@@ -26,6 +26,8 @@ import {
   PanelRight,
   MessagesSquare,
   Send,
+  BookOpen,
+  PencilLine,
 } from "lucide-react";
 import { useTheme, PAPER_PRESETS } from "@/lib/theme";
 import { DOC_FONTS, DOC_FONT_KINDS } from "@/lib/fonts";
@@ -43,6 +45,9 @@ const GROUP_TITLE = "border-b border-border bg-muted px-3 py-1.5 text-[11px] fon
 
 interface Props {
   title: string;
+  // Read mode or write mode of a Markdown document; null if no Markdown
+  // document shows.
+  mode: { write: boolean; onChange: (write: boolean) => void } | null;
   // Names of the snapshots that the diff can use as reference.
   references: string[];
   diffOn: boolean;
@@ -73,6 +78,7 @@ interface Props {
 
 export function Toolbar({
   title,
+  mode,
   references,
   diffOn,
   onDiffOn,
@@ -127,6 +133,28 @@ export function Toolbar({
         <div className="truncate text-xs text-muted-foreground">{title}</div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        {mode && (
+          <>
+            <div className="flex border" role="radiogroup" aria-label="Mode" title="Read mode or write mode (Ctrl E)">
+              {([false, true] as const).map((w) => (
+                <button
+                  key={String(w)}
+                  role="radio"
+                  aria-checked={mode.write === w}
+                  className={cn(
+                    "flex h-6 items-center gap-1 px-2 text-[13px] [&_svg]:size-3.5",
+                    mode.write === w ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"
+                  )}
+                  onClick={() => mode.write !== w && mode.onChange(w)}
+                >
+                  {w ? <PencilLine /> : <BookOpen />}
+                  {w ? "Write" : "Read"}
+                </button>
+              ))}
+            </div>
+            <div className="mx-2 h-4 w-px bg-border" />
+          </>
+        )}
         <label
           className={cn("flex items-center gap-2 text-[13px]", noReference && "opacity-50")}
           title={noReference ? "This document has only one snapshot" : "Show the changes since a reference snapshot (Ctrl D)"}

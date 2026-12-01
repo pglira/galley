@@ -152,6 +152,19 @@ pub fn write_annotations(root: String, snapshot: String, text: String, open: Sta
     galley::write_annotations(&open.get(&root)?, Path::new(&snapshot), &text)
 }
 
+/// Writes `document.md` of a Markdown snapshot.
+#[tauri::command]
+pub fn write_document(root: String, snapshot: String, text: String, open: State<'_, OpenDirs>) -> AppResult<()> {
+    galley::write_document(&open.get(&root)?, Path::new(&snapshot), &text)
+}
+
+/// Copies a snapshot without its annotations to the next snapshot number.
+/// Returns the name of the new snapshot.
+#[tauri::command]
+pub fn new_snapshot(root: String, snapshot: String, open: State<'_, OpenDirs>) -> AppResult<String> {
+    galley::new_snapshot(&open.get(&root)?, Path::new(&snapshot))
+}
+
 #[tauri::command]
 pub fn delete_document(root: String, document: String, open: State<'_, OpenDirs>) -> AppResult<()> {
     galley::delete_document(&open.get(&root)?, Path::new(&document))

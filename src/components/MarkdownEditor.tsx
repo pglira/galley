@@ -5,6 +5,7 @@ import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useMemo, useRef } from "react";
+import { cn } from "@/lib/utils";
 
 interface Props {
   value: string;
@@ -12,6 +13,8 @@ interface Props {
   disabled?: boolean;
   // Called on Ctrl Enter (Cmd Enter on macOS).
   onSubmit?: () => void;
+  // "large" has a larger font and no border, for an editor that fills a pane.
+  size?: "small" | "large";
 }
 
 // Colors of the Markdown syntax. They use the color tokens of the app, so
@@ -48,8 +51,13 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
+const largeTheme = EditorView.theme({
+  "&": { fontSize: "0.875rem" },
+  ".cm-content": { padding: "0.75rem 1rem" },
+});
+
 // A plain text editor for Markdown with syntax colors (CodeMirror).
-export function MarkdownEditor({ value, onChange, disabled, onSubmit }: Props) {
+export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "small" }: Props) {
   // The keymap reads the latest callback through a ref, so the extensions
   // stay the same across renders.
   const submit = useRef(onSubmit);
@@ -60,6 +68,7 @@ export function MarkdownEditor({ value, onChange, disabled, onSubmit }: Props) {
       markdown(),
       syntaxHighlighting(highlight),
       theme,
+      ...(size === "large" ? [largeTheme] : []),
       EditorView.lineWrapping,
       Prec.highest(
         keymap.of([
@@ -73,12 +82,12 @@ export function MarkdownEditor({ value, onChange, disabled, onSubmit }: Props) {
         ]),
       ),
     ],
-    [],
+    [size],
   );
 
   return (
     <CodeMirror
-      className="min-h-0 flex-1 overflow-hidden border focus-within:border-ring"
+      className={cn("min-h-0 flex-1 overflow-hidden", size === "small" && "border focus-within:border-ring")}
       height="100%"
       theme="none"
       value={value}

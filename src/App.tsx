@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { MessageSquarePlus } from "lucide-react";
 import { ThemeProvider } from "@/lib/theme";
 import { PreferencesProvider, usePreferences } from "@/lib/preferences";
@@ -22,6 +23,8 @@ import { TableOfContents } from "@/components/TableOfContents";
 import { TabBar } from "@/components/TabBar";
 import { ChatPanel } from "@/components/ChatPanel";
 import { NewDocumentDialog } from "@/components/NewDocumentDialog";
+import { WritePane } from "@/components/WritePane";
+import { UnsavedDialog } from "@/components/UnsavedDialog";
 import { useChats } from "@/lib/useChats";
 import { NEW_TASK, newNames } from "@/lib/chat";
 import { tauri, assetUrl, type Galley, type Document, type SearchHit, type Snapshot } from "@/lib/tauri";
@@ -33,6 +36,17 @@ import { cn } from "@/lib/utils";
 import { nextPaint, regionImageName } from "@/lib/region";
 
 const POLL_MS = 2000;
+// The delay from the last change in the editor to the update of the preview.
+const PREVIEW_MS = 250;
+const EDITOR_MIN = 240;
+
+// The text of the editor in write mode, for the document `filePath`. `base`
+// is the text of the file on disk that the editor starts from.
+interface Edit {
+  filePath: string;
+  base: string;
+  text: string;
+}
 
 function joinPath(dir: string, name: string): string {
   const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
@@ -69,10 +83,12 @@ interface GalleyViewProps {
   onOpenDir: () => void;
   // Reports if a chat of the galley runs a turn.
   onBusy: (busy: boolean) => void;
+  // Reports if the editor of write mode has unsaved changes.
+  onDirty: (dirty: boolean) => void;
 }
 
 // The tree, the document and the annotations of one galley directory.
-function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps) {
+function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: GalleyViewProps) {
   const root = initial.path;
   const [galley, setGalley] = useState<Galley>(initial);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +150,19 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
   // The chat panel shows the chat of the selected document, or of a new task.
   const [chatTarget, setChatTarget] = useState<"doc" | "new">("doc");
   const [newDocOpen, setNewDocOpen] = useState(false);
+  // Write mode shows the Markdown source in an editor next to the preview.
+  const [writeMode, setWriteMode] = useState(false);
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const editRef = useRef(edit);
+  editRef.current = edit;
+  const dirty = edit != null && edit.text !== edit.base;
+  // The text that the preview shows, some time after the last change.
+  const [preview, setPreview] = useState<{ filePath: string; text: string } | null>(null);
+  const [editorWidth, setEditorWidth] = useState<number | null>(null);
+  // The action that waits for a decision about the unsaved changes.
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const saveRef = useRef<(() => void) | null>(null);
+  const toggleModeRef = useRef<(() => void) | null>(null);
 
   const doc: Document | null = galley?.documents.find((r) => r.name === selection?.document) ?? null;
   const snapshot = doc?.snapshots.find((s) => s.name === selection?.snapshot) ?? null;
@@ -195,7 +224,9 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
       const before = counts[d.name];
       counts[d.name] = d.snapshots.length;
       if (before === undefined || d.snapshots.length <= before) continue;
-      if (d.name === selection?.document && chats.chats[d.name]?.follow) {
+      // Unsaved changes keep the snapshot.
+      const e = editRef.current;
+      if (d.name === selection?.document && chats.chats[d.name]?.follow && !(e && e.text !== e.base)) {
         setSelection({ document: d.name, snapshot: d.snapshots[d.snapshots.length - 1].name });
       }
     }
@@ -205,6 +236,11 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
   // session, and shows its output.
   const startNewDocument = (prompt: string) => {
     if (chats.chats[NEW_TASK]?.busy) return;
+    if (dirty) setPending(() => () => runNewDocument(prompt));
+    else runNewDocument(prompt);
+  };
+
+  const runNewDocument = (prompt: string) => {
     chats.reset(NEW_TASK);
     newTaskKnown.current = null;
     sendChat(NEW_TASK, prompt);
@@ -259,6 +295,27 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
       cancelled = true;
     };
   }, [snapshot?.path, snapshot?.document, snapshot?.document_modified, reloadNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The editor follows the document on disk while it has no unsaved changes.
+  // A change on disk under unsaved changes keeps the changes; a save
+  // replaces the file.
+  useEffect(() => {
+    if (!content || content.pdf) {
+      setEdit(null);
+      return;
+    }
+    const e = editRef.current;
+    const src = content.source;
+    if (!e || e.filePath !== content.filePath || e.text === e.base) {
+      setEdit({ filePath: content.filePath, base: src, text: src });
+    } else if (src !== e.base) {
+      setEdit({ ...e, base: src });
+      setNotice("document.md changed on disk. Save replaces it with the text of the editor.");
+    }
+  }, [content]);
+
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
 
   // The annotations of the previous snapshot never apply to a new selection.
   useEffect(() => {
@@ -436,6 +493,77 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
     }
   };
 
+  // Write mode applies only to a Markdown document.
+  const writeOn = writeMode && content != null && !content.pdf && edit != null && edit.filePath === content.filePath;
+
+  useEffect(() => {
+    if (!writeOn || !edit) return;
+    const next = { filePath: edit.filePath, text: edit.text };
+    const id = setTimeout(() => setPreview(next), PREVIEW_MS);
+    return () => clearTimeout(id);
+  }, [writeOn, edit?.filePath, edit?.text]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The content that the viewer shows: in write mode, the text of the editor.
+  const shownContent = useMemo(() => {
+    if (!content || !writeOn || !preview || preview.filePath !== content.filePath || preview.text === content.source) {
+      return content;
+    }
+    return { ...content, source: preview.text };
+  }, [content, writeOn, preview]);
+
+  // Writes the text of the editor to document.md. Returns false on an error.
+  const save = useCallback(async (): Promise<boolean> => {
+    const e = editRef.current;
+    if (!snapshot || !e || e.text === e.base) return true;
+    if (e.filePath !== joinPath(snapshot.path, snapshot.document)) return false;
+    try {
+      await tauri.writeDocument(root, snapshot.path, e.text);
+      setEdit((cur) => (cur && cur.filePath === e.filePath ? { ...cur, base: e.text } : cur));
+      tauri.scanDir(root).then(applyGalley).catch(() => {});
+      return true;
+    } catch (err) {
+      setError(String(err));
+      return false;
+    }
+  }, [root, snapshot, applyGalley]);
+  saveRef.current = writeOn ? () => void save() : null;
+
+  // Runs `action` at once, or after a decision about the unsaved changes.
+  const guard = (action: () => void) => {
+    if (dirty) setPending(() => action);
+    else action();
+  };
+
+  const onPendingSave = async () => {
+    const action = pending;
+    setPending(null);
+    if (action && (await save())) action();
+  };
+
+  const onPendingDiscard = () => {
+    const action = pending;
+    setPending(null);
+    setEdit((e) => (e ? { ...e, text: e.base } : e));
+    action?.();
+  };
+
+  const setWrite = (write: boolean) => (write ? setWriteMode(true) : guard(() => setWriteMode(false)));
+  toggleModeRef.current = content && !content.pdf ? () => setWrite(!writeMode) : null;
+
+  // Copies a snapshot without its annotations to the next number and shows it.
+  const onNewSnapshot = (d: Document, from: Snapshot) =>
+    guard(async () => {
+      try {
+        const name = await tauri.newSnapshot(root, from.path);
+        applyGalley(await tauri.scanDir(root));
+        setSelection({ document: d.name, snapshot: name });
+        setChatTarget("doc");
+        setNotice(`Made snapshot ${name} from snapshot ${from.name}.`);
+      } catch (e) {
+        setError(String(e));
+      }
+    });
+
   const activate = (index: number) => {
     setActive(index);
     const image = annotations[index]?.image;
@@ -499,15 +627,16 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
 
   // Shows a search hit: selects its snapshot and, for a hit in the document,
   // finds the query in the document.
-  const onOpenHit = (hit: SearchHit) => {
-    setSelection({ document: hit.document, snapshot: hit.snapshot });
-    setChatTarget("doc");
-    if (hit.file === "document.md") {
-      setFindQuery(allQuery.trim());
-      setFindLine(hit.line - 1);
-      setSearchOpen(true);
-    }
-  };
+  const onOpenHit = (hit: SearchHit) =>
+    guard(() => {
+      setSelection({ document: hit.document, snapshot: hit.snapshot });
+      setChatTarget("doc");
+      if (hit.file === "document.md") {
+        setFindQuery(allQuery.trim());
+        setFindLine(hit.line - 1);
+        setSearchOpen(true);
+      }
+    });
 
   // Loads the directory, the selected snapshot, its annotations, its images
   // and the reference of the diff again.
@@ -545,7 +674,17 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
     const onKey = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
-      if (e.key === "F5") {
+      // The editor of write mode keeps its own keys for search, the next
+      // occurrence and the focus of Tab.
+      const inEditor = e.target instanceof Element && e.target.closest(".cm-editor") != null;
+      if (inEditor && meta && !e.shiftKey && (k === "f" || k === "d" || k === "m")) return;
+      if (meta && !e.shiftKey && k === "s") {
+        e.preventDefault();
+        saveRef.current?.();
+      } else if (meta && !e.shiftKey && k === "e") {
+        e.preventDefault();
+        toggleModeRef.current?.();
+      } else if (e.key === "F5") {
         e.preventDefault();
         reload();
       } else if (meta && e.code === "Digit1") {
@@ -676,6 +815,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
       {/* The toolbar spans the full width, above both sidebars. */}
       <Toolbar
         title={title}
+        mode={content && !content.pdf ? { write: writeOn, onChange: setWrite } : null}
         references={references}
         diffOn={diffOn}
         onDiffOn={setDiffOn}
@@ -725,8 +865,11 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
             name={name}
             selection={selection}
             onSelect={(s) => {
-              setSelection(s);
-              setChatTarget("doc");
+              if (s.document === selection?.document && s.snapshot === selection?.snapshot) return setChatTarget("doc");
+              guard(() => {
+                setSelection(s);
+                setChatTarget("doc");
+              });
             }}
             busy={busyDocs}
             onNewDocument={chats.available ? () => setNewDocOpen(true) : null}
@@ -735,11 +878,12 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
                 ? {
                     busy: chats.chats[NEW_TASK].busy,
                     selected: chatKey === NEW_TASK,
-                    onSelect: () => {
-                      setSelection(null);
-                      setChatTarget("new");
-                      setChatOpen(true);
-                    },
+                    onSelect: () =>
+                      guard(() => {
+                        setSelection(null);
+                        setChatTarget("new");
+                        setChatOpen(true);
+                      }),
                   }
                 : null
             }
@@ -748,6 +892,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
             onEditRules={() => setRulesOpen(true)}
             onDeleteDocument={onDeleteDocument}
             onDeleteSnapshots={onDeleteSnapshots}
+            onNewSnapshot={onNewSnapshot}
             search={<SearchBox query={allQuery} onQueryChange={setAllQuery} inputRef={allInputRef} />}
             results={
               allQuery.trim() ? <SearchResults query={allQuery} galley={galley} onOpenHit={onOpenHit} /> : null
@@ -778,24 +923,46 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
               onRendered={() => setContentNonce((n) => n + 1)}
               onError={setError}
             />
-          ) : content ? (
-            <Viewer
-              content={content}
-              compare={compare}
-              imageHashes={imageHashes}
-              annotations={annotations}
-              activeAnnotation={active}
-              onSelection={onTextSelection}
-              onAnnotationClick={activate}
-              onImageClick={(images, index) => setGallery({ images, index })}
-              onCheck={onCheck}
-              onAnswer={onAnswer}
-              onRegion={onRegion}
-              keyNavigation={shown && !gallery && !rulesOpen}
-              articleRef={articleRef}
-              handleRef={viewerRef}
-              onRendered={() => setContentNonce((n) => n + 1)}
-            />
+          ) : content && shownContent ? (
+            <>
+              {writeOn && edit && snapshot && (
+                <>
+                  <WritePane
+                    snapshot={snapshot.name}
+                    value={edit.text}
+                    onChange={(text) => setEdit((e) => (e ? { ...e, text } : e))}
+                    dirty={dirty}
+                    onSave={() => void save()}
+                    onNewSnapshot={() => doc && onNewSnapshot(doc, snapshot)}
+                    width={editorWidth}
+                  />
+                  <ResizeHandle
+                    side="left"
+                    onResize={(w) => setEditorWidth(Math.max(EDITOR_MIN, w))}
+                    onReset={() => setEditorWidth(null)}
+                  />
+                </>
+              )}
+              <div className="flex h-full min-w-0 flex-1">
+                <Viewer
+                  content={shownContent}
+                  compare={compare}
+                  imageHashes={imageHashes}
+                  annotations={annotations}
+                  activeAnnotation={active}
+                  onSelection={onTextSelection}
+                  onAnnotationClick={activate}
+                  onImageClick={(images, index) => setGallery({ images, index })}
+                  onCheck={onCheck}
+                  onAnswer={onAnswer}
+                  onRegion={onRegion}
+                  keyNavigation={shown && !gallery && !rulesOpen}
+                  articleRef={articleRef}
+                  handleRef={viewerRef}
+                  onRendered={() => setContentNonce((n) => n + 1)}
+                />
+              </div>
+            </>
           ) : (
             <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
               {chatTarget === "new" ? "The new document has no snapshot yet." : "No document selected."}
@@ -908,6 +1075,13 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy }: GalleyViewProps
         onModel={setChatModel}
         onStart={startNewDocument}
       />
+      <UnsavedDialog
+        open={pending != null}
+        snapshot={snapshot?.name ?? ""}
+        onSave={onPendingSave}
+        onDiscard={onPendingDiscard}
+        onCancel={() => setPending(null)}
+      />
       <PdfExportDialog open={pdfOpen} options={pdf} onClose={() => setPdfOpen(false)} onExport={runExportPdf} />
     </div>
   );
@@ -962,7 +1136,39 @@ function AppShell() {
     }
     return f;
   };
+  // The ids of the tabs with unsaved changes in write mode.
+  const dirtyTabs = useRef(new Set<number>());
+  const dirtyCallbacks = useRef(new Map<number, (dirty: boolean) => void>());
+  const onDirtyOf = (id: number) => {
+    let f = dirtyCallbacks.current.get(id);
+    if (!f) {
+      f = (dirty: boolean) => {
+        if (dirty) dirtyTabs.current.add(id);
+        else dirtyTabs.current.delete(id);
+      };
+      dirtyCallbacks.current.set(id, f);
+    }
+    return f;
+  };
   const { zoomIn, zoomOut, zoomReset } = usePreferences();
+
+  // The window closes with unsaved changes only after a question.
+  useEffect(() => {
+    const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
+      if (dirtyTabs.current.size === 0) return;
+      event.preventDefault();
+      const close = await ask("A document has changes that are not saved. Close Galley and discard them?", {
+        title: "Unsaved changes",
+        kind: "warning",
+        okLabel: "Discard",
+        cancelLabel: "Cancel",
+      });
+      if (close) getCurrentWindow().destroy();
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
 
   // Opens a galley directory in the shown tab if that tab has the start
   // screen, else in a new tab. A galley that is open already only shows its
@@ -1034,9 +1240,19 @@ function AppShell() {
   // Closes a tab and its galley. The tab to the right shows next. Without
   // tabs, a tab with the start screen shows.
   const closeTab = useCallback(
-    (id: number) => {
+    async (id: number) => {
       const tab = tabs.list.find((t) => t.id === id);
       if (!tab) return;
+      if (dirtyTabs.current.has(id)) {
+        const close = await ask("A document in this tab has changes that are not saved. Close the tab and discard them?", {
+          title: "Unsaved changes",
+          kind: "warning",
+          okLabel: "Discard",
+          cancelLabel: "Cancel",
+        });
+        if (!close) return;
+        dirtyTabs.current.delete(id);
+      }
       if (tab.galley) tauri.closeDir(tab.galley.path).catch(() => {});
       setTabs(({ list, active }) => {
         const i = list.findIndex((t) => t.id === id);
@@ -1150,6 +1366,7 @@ function AppShell() {
                 shown={t.id === tabs.active}
                 onOpenDir={pickDir}
                 onBusy={onBusyOf(t.id)}
+                onDirty={onDirtyOf(t.id)}
               />
             ) : (
               <StartScreen

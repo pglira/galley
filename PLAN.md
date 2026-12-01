@@ -25,7 +25,7 @@ galley/
       ...
 ```
 
-- The agent writes `document.md` and `images/`. Galley writes only `annotations.md` and `GALLEY.md`.
+- The agent writes `document.md` and `images/`. Galley writes `annotations.md` and `GALLEY.md`, and `document.md` only in write mode.
 - Each snapshot is a complete copy with its own images. Thus old snapshots always show the correct images.
 - All paths are relative. This works on the host, in a DevContainer and on an SSH server.
 

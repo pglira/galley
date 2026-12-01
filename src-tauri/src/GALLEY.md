@@ -29,6 +29,8 @@ A snapshot can contain `document.pdf` instead of `document.md`, for example a pa
 
 The reviewer asks you to address the annotations of a snapshot, for example `02`.
 
+The reviewer can also edit `document.md` of a snapshot and make new snapshots. Thus always read the current files of the snapshot: they can differ from the text that you wrote.
+
 1. Read `02/annotations.md`.
 2. Make the directory with the next free number, for example `03/`. Copy `02/images/` to `03/images/`.
 3. Change the figures in `03/images/` as necessary.
