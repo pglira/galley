@@ -11,6 +11,9 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
 import {
   Search,
@@ -30,7 +33,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { useTheme, PAPER_PRESETS } from "@/lib/theme";
-import { DOC_FONTS, DOC_FONT_KINDS } from "@/lib/fonts";
+import { DOC_FONTS, DOC_FONT_KINDS, EDITOR_FONTS, EDITOR_FONT_KINDS, editorFont } from "@/lib/fonts";
 import {
   usePreferences,
   ZOOM_MIN,
@@ -38,6 +41,9 @@ import {
   PAPER_WIDTH_MIN,
   PAPER_WIDTH_MAX,
   PAPER_WIDTH_DEFAULT,
+  EDITOR_FONT_SIZE_MIN,
+  EDITOR_FONT_SIZE_MAX,
+  EDITOR_FONT_SIZE_DEFAULT,
 } from "@/lib/preferences";
 
 // The title bar of a group of settings.
@@ -109,6 +115,10 @@ export function Toolbar({
     zoomReset,
     paperWidth,
     setPaperWidth,
+    editorFont: editorFontId,
+    setEditorFont,
+    editorFontSize,
+    setEditorFontSize,
   } = usePreferences();
   const noReference = references.length === 0;
 
@@ -398,6 +408,69 @@ export function Toolbar({
                   </Fragment>
                 ))}
               </DropdownMenuRadioGroup>
+            </div>
+            <div className="m-1 mt-2 border border-border">
+              <div className={GROUP_TITLE}>Editor of write mode</div>
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Font size</DropdownMenuLabel>
+              <div className="flex items-center gap-1 px-2 pb-1.5">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-6 w-6"
+                  onClick={() => setEditorFontSize(editorFontSize - 1)}
+                  disabled={editorFontSize <= EDITOR_FONT_SIZE_MIN}
+                  aria-label="Smaller editor font"
+                >
+                  <Minus className="h-3 w-3" />
+                </Button>
+                <button
+                  onClick={() => setEditorFontSize(EDITOR_FONT_SIZE_DEFAULT)}
+                  className="min-w-[3rem] px-1 text-center text-xs text-foreground hover:bg-accent"
+                  title={`Reset to ${EDITOR_FONT_SIZE_DEFAULT} px`}
+                >
+                  {editorFontSize} px
+                </button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-6 w-6"
+                  onClick={() => setEditorFontSize(editorFontSize + 1)}
+                  disabled={editorFontSize >= EDITOR_FONT_SIZE_MAX}
+                  aria-label="Larger editor font"
+                >
+                  <Plus className="h-3 w-3" />
+                </Button>
+              </div>
+              <DropdownMenuSeparator className="mx-0" />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-sm">
+                  <span className="text-xs text-muted-foreground">Font</span>
+                  <span className="ml-auto pr-1" style={{ fontFamily: editorFont(editorFontId).family }}>
+                    {editorFont(editorFontId).name}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-[70vh] w-56 overflow-auto">
+                  <DropdownMenuRadioGroup value={editorFontId} onValueChange={setEditorFont}>
+                    {EDITOR_FONT_KINDS.map(({ kind, label }) => (
+                      <Fragment key={kind}>
+                        <DropdownMenuLabel className="pt-1 pb-0.5 pl-2 text-[0.65rem] font-normal uppercase tracking-wide text-muted-foreground/70">
+                          {label}
+                        </DropdownMenuLabel>
+                        {EDITOR_FONTS.filter((f) => f.kind === kind).map((f) => (
+                          <DropdownMenuRadioItem
+                            key={f.id}
+                            value={f.id}
+                            style={{ fontFamily: f.family }}
+                            onSelect={(e) => e.preventDefault()}
+                          >
+                            {f.name}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </Fragment>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </div>
           </DropdownMenuContent>
         </DropdownMenu>

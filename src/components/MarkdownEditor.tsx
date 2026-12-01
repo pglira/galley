@@ -13,7 +13,8 @@ interface Props {
   disabled?: boolean;
   // Called on Ctrl Enter (Cmd Enter on macOS).
   onSubmit?: () => void;
-  // "large" has a larger font and no border, for an editor that fills a pane.
+  // "large" has the font of the editor setting (`--font-editor` and
+  // `--editor-font-size`) and no border, for an editor that fills a pane.
   size?: "small" | "large";
 }
 
@@ -52,7 +53,8 @@ const theme = EditorView.theme(
 );
 
 const largeTheme = EditorView.theme({
-  "&": { fontSize: "0.875rem" },
+  "&": { fontSize: "var(--editor-font-size, 14px)" },
+  ".cm-scroller": { fontFamily: "var(--font-editor, var(--font-mono))" },
   ".cm-content": { padding: "0.75rem 1rem" },
 });
 
@@ -67,8 +69,9 @@ export function MarkdownEditor({ value, onChange, disabled, onSubmit, size = "sm
     () => [
       markdown(),
       syntaxHighlighting(highlight),
-      theme,
+      // An earlier theme has precedence over a later theme.
       ...(size === "large" ? [largeTheme] : []),
+      theme,
       EditorView.lineWrapping,
       Prec.highest(
         keymap.of([

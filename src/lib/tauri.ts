@@ -44,6 +44,8 @@ export interface PreferencesPayload {
   contents_height: number | null;
   copy_as_markdown: boolean | null;
   doc_font: string | null;
+  editor_font: string | null;
+  editor_font_size: number | null;
   pdf: unknown;
   chat_model: string | null;
   chat_height: number | null;

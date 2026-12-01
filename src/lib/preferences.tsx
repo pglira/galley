@@ -1,6 +1,6 @@
 import * as React from "react";
 import { tauri } from "@/lib/tauri";
-import { DOC_FONT_DEFAULT, docFont } from "@/lib/fonts";
+import { DOC_FONT_DEFAULT, EDITOR_FONT_DEFAULT, docFont, editorFont } from "@/lib/fonts";
 import { PDF_DEFAULTS, normalizePdfOptions, type PdfOptions } from "@/lib/pdfOptions";
 
 export interface Preferences {
@@ -15,6 +15,10 @@ export interface Preferences {
   contentsHeight: number;
   // The id of the font of the rendered document (`src/lib/fonts.ts`).
   docFont: string;
+  // The id of the font of the editor of write mode (`src/lib/fonts.ts`).
+  editorFont: string;
+  // The font size of the editor of write mode, in CSS pixels.
+  editorFontSize: number;
   // The options of the PDF export.
   pdf: PdfOptions;
   // The model of the chat with `claude`; empty for the default model.
@@ -33,6 +37,8 @@ const DEFAULTS: Preferences = {
   sidebarRightWidth: 300,
   contentsHeight: 300,
   docFont: DOC_FONT_DEFAULT,
+  editorFont: EDITOR_FONT_DEFAULT,
+  editorFontSize: 14,
   pdf: PDF_DEFAULTS,
   chatModel: "",
   chatHeight: 360,
@@ -45,6 +51,14 @@ const ZOOM_STEP = 0.1;
 export const PAPER_WIDTH_MIN = 480;
 export const PAPER_WIDTH_MAX = 2400;
 export const PAPER_WIDTH_DEFAULT = 860;
+
+export const EDITOR_FONT_SIZE_MIN = 10;
+export const EDITOR_FONT_SIZE_MAX = 24;
+export const EDITOR_FONT_SIZE_DEFAULT = 14;
+
+function clampEditorFontSize(size: number): number {
+  return Math.round(Math.min(EDITOR_FONT_SIZE_MAX, Math.max(EDITOR_FONT_SIZE_MIN, size)));
+}
 
 export const SIDEBAR_LEFT_MIN = 180;
 export const SIDEBAR_LEFT_DEFAULT = 256;
@@ -62,6 +76,8 @@ export const CONTENTS_HEIGHT_DEFAULT = 300;
 interface Ctx extends Preferences {
   setCopyAsMarkdown: (v: boolean) => void;
   setDocFont: (id: string) => void;
+  setEditorFont: (id: string) => void;
+  setEditorFontSize: (size: number) => void;
   setPdf: (options: PdfOptions) => void;
   setChatModel: (model: string) => void;
   setChatHeight: (height: number) => void;
@@ -106,6 +122,8 @@ function persistToBackend(prefs: Preferences) {
       contents_height: prefs.contentsHeight,
       copy_as_markdown: prefs.copyAsMarkdown,
       doc_font: prefs.docFont,
+      editor_font: prefs.editorFont,
+      editor_font_size: prefs.editorFontSize,
       pdf: prefs.pdf,
       chat_model: prefs.chatModel,
       chat_height: prefs.chatHeight,
@@ -132,6 +150,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         if (backend.contents_height != null) next.contentsHeight = backend.contents_height;
         if (backend.copy_as_markdown != null) next.copyAsMarkdown = backend.copy_as_markdown;
         if (backend.doc_font != null) next.docFont = backend.doc_font;
+        if (backend.editor_font != null) next.editorFont = backend.editor_font;
+        if (backend.editor_font_size != null) next.editorFontSize = clampEditorFontSize(backend.editor_font_size);
         if (backend.pdf != null) next.pdf = normalizePdfOptions(backend.pdf);
         if (backend.chat_model != null) next.chatModel = backend.chat_model;
         if (backend.chat_height != null) next.chatHeight = backend.chat_height;
@@ -157,6 +177,16 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
   const setDocFont = React.useCallback(
     (id: string) => update((p) => ({ ...p, docFont: id })),
+    [update],
+  );
+
+  const setEditorFont = React.useCallback(
+    (id: string) => update((p) => ({ ...p, editorFont: id })),
+    [update],
+  );
+
+  const setEditorFontSize = React.useCallback(
+    (size: number) => update((p) => ({ ...p, editorFontSize: clampEditorFontSize(size) })),
     [update],
   );
 
@@ -189,6 +219,14 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     style.setProperty("--font-doc", font.family);
     style.setProperty("--doc-font-scale", String(font.scale));
   }, [prefs.docFont]);
+
+  // The editor font of write mode applies through CSS variables on the root
+  // element (`src/components/MarkdownEditor.tsx`).
+  React.useEffect(() => {
+    const style = document.documentElement.style;
+    style.setProperty("--font-editor", editorFont(prefs.editorFont).family);
+    style.setProperty("--editor-font-size", `${prefs.editorFontSize}px`);
+  }, [prefs.editorFont, prefs.editorFontSize]);
 
   const zoomIn = React.useCallback(
     () => update((p) => ({ ...p, zoom: clampZoom(p.zoom + ZOOM_STEP) })),
@@ -250,6 +288,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       ...prefs,
       setCopyAsMarkdown,
       setDocFont,
+      setEditorFont,
+      setEditorFontSize,
       setPdf,
       setChatModel,
       setChatHeight,
@@ -267,6 +307,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       prefs,
       setCopyAsMarkdown,
       setDocFont,
+      setEditorFont,
+      setEditorFontSize,
       setPdf,
       setChatModel,
       setChatHeight,

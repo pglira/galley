@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- Write mode for Markdown documents (`Ctrl E`): the Markdown source of the snapshot shows in an editor next to the document, and the document updates as you type. Annotations work in both modes. `Ctrl S` saves `document.md`. Galley asks about unsaved changes before it leaves them.
+- Write mode for Markdown documents (`Ctrl E`): the Markdown source of the snapshot shows in an editor next to the document, and the document updates as you type. Annotations work in both modes. `Ctrl S` saves `document.md`. Galley asks about unsaved changes before it leaves them. The settings menu sets the font and the font size of the editor.
 - **New snapshot**: copies a snapshot without its annotations to the next snapshot number, from write mode or from the menu of a snapshot.
 - Annotations on an area of an image: in the image overlay, draw a rectangle with `Ctrl` and a drag, or with a drag in the area mode (`a`). `annotations.md` gives the area in pixels of the image (`Area: x, y, width, height`). The overlay and the annotation list show the areas on the image.
 

@@ -24,6 +24,12 @@ pub struct Settings {
     /// The id of the font of the rendered document.
     #[serde(default)]
     pub doc_font: Option<String>,
+    /// The id of the font of the editor of write mode.
+    #[serde(default)]
+    pub editor_font: Option<String>,
+    /// The font size of the editor of write mode, in CSS pixels.
+    #[serde(default)]
+    pub editor_font_size: Option<u32>,
     /// The options of the PDF export. The frontend checks the values.
     #[serde(default)]
     pub pdf: Option<serde_json::Value>,

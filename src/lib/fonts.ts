@@ -34,3 +34,31 @@ export const DOC_FONT_DEFAULT = "inter";
 export function docFont(id: string): DocFont {
   return DOC_FONTS.find((f) => f.id === id) ?? DOC_FONTS[0];
 }
+
+// The fonts that the user can choose for the editor of write mode: the
+// monospace fonts and the document fonts.
+export interface EditorFont {
+  id: string;
+  name: string;
+  family: string;
+  kind: "mono" | DocFont["kind"];
+}
+
+export const EDITOR_FONTS: EditorFont[] = [
+  { id: "ibm-plex-mono", name: "IBM Plex Mono", family: "var(--font-mono)", kind: "mono" },
+  { id: "system-mono", name: "System monospace", family: "monospace", kind: "mono" },
+  ...DOC_FONTS.map(({ id, name, family, kind }) => ({ id, name, family, kind })),
+];
+
+// The groups of the editor font menu, in menu order.
+export const EDITOR_FONT_KINDS: { kind: EditorFont["kind"]; label: string }[] = [
+  { kind: "mono", label: "Monospace" },
+  ...DOC_FONT_KINDS,
+];
+
+export const EDITOR_FONT_DEFAULT = "ibm-plex-mono";
+
+// The editor font with the id `id`, or the default font for an unknown id.
+export function editorFont(id: string): EditorFont {
+  return EDITOR_FONTS.find((f) => f.id === id) ?? EDITOR_FONTS[0];
+}
