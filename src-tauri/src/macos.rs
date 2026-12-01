@@ -23,19 +23,39 @@ pub fn tiff_png(data: &NSData) -> Result<Vec<u8>, String> {
 /// find `claude` and the tools that `claude` runs in the usual install
 /// locations (Homebrew, npm).
 pub fn use_login_shell_path() {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
     const MARK: &str = "__GALLEY_PATH__";
+    // A slow start of the shell must not hold up the window.
+    const TIMEOUT: Duration = Duration::from_secs(3);
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let Ok(out) = std::process::Command::new(shell)
+    let Ok(mut child) = Command::new(shell)
         .args(["-ilc", &format!("printf '{MARK}%s{MARK}' \"$PATH\"")])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
     else {
         return;
     };
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+        }
+    }
+    let mut out = String::new();
+    let _ = child.stdout.take().map(|mut s| s.read_to_string(&mut out));
     // The startup files of an interactive shell can print text around it.
-    let text = String::from_utf8_lossy(&out.stdout);
-    if let Some(path) = text.split(MARK).nth(1).filter(|p| !p.is_empty()) {
+    if let Some(path) = out.split(MARK).nth(1).filter(|p| !p.is_empty()) {
         std::env::set_var("PATH", path);
     }
 }

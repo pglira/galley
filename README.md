@@ -54,19 +54,19 @@ scripts/install.sh --no-desktop  # do not add the desktop entry and the icon
 scripts/install.sh --uninstall
 ```
 
+The script installs the launcher `~/.local/bin/galley`. Set `PREFIX` to install to another location.
+
+```bash
+galley                           # start screen: open or create a galley directory
+galley path/to/galley-directory
+```
+
 On macOS, install the Xcode Command Line Tools (`xcode-select --install`), Rust, Node.js and pnpm, then build the app bundle and copy it to `/Applications`:
 
 ```bash
 pnpm install
 pnpm tauri build --bundles app
 cp -R src-tauri/target/release/bundle/macos/Galley.app /Applications/
-```
-
-The script installs the launcher `~/.local/bin/galley`. Set `PREFIX` to install to another location.
-
-```bash
-galley                           # start screen: open or create a galley directory
-galley path/to/galley-directory
 ```
 
 ## Usage

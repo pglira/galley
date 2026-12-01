@@ -247,8 +247,8 @@ pub fn write_image(request: tauri::ipc::Request<'_>, open: State<'_, OpenDirs>) 
 }
 
 /// The image on the clipboard as PNG, or an empty body if the clipboard has
-/// no image. Only Linux reads the clipboard here; on other platforms the body
-/// is always empty.
+/// no image. Only Linux and macOS read the clipboard here; on other platforms
+/// the body is always empty.
 #[tauri::command]
 pub async fn clipboard_image(app: tauri::AppHandle) -> AppResult<tauri::ipc::Response> {
     let png = crate::copy_image::clipboard_png(&app).map_err(|e| AppError::Invalid(format!("clipboard: {e}")))?;
@@ -256,8 +256,8 @@ pub async fn clipboard_image(app: tauri::AppHandle) -> AppResult<tauri::ipc::Res
 }
 
 /// The local files on the clipboard, for example files that a file manager
-/// copied. Only Linux reads the clipboard here; on other platforms the list
-/// is always empty.
+/// copied. Only Linux and macOS read the clipboard here; on other platforms
+/// the list is always empty.
 #[tauri::command]
 pub async fn clipboard_files(app: tauri::AppHandle) -> AppResult<Vec<String>> {
     crate::copy_image::clipboard_files(&app).map_err(|e| AppError::Invalid(format!("clipboard: {e}")))

@@ -3,8 +3,9 @@
 //! reads the image file of the open galley and puts its pixels on the
 //! clipboard.
 //!
-//! Only Linux (WebKitGTK) needs this. On other platforms `install` does
-//! nothing.
+//! Only Linux (WebKitGTK) needs this item: on other platforms `install` does
+//! nothing. The clipboard reads for a paste in write mode exist for Linux and
+//! macOS.
 
 use tauri::{Runtime, WebviewWindow};
 
@@ -84,14 +85,17 @@ pub fn clipboard_png<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Option<Vec
 pub fn clipboard_png<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
 
-    let pasteboard = NSPasteboard::generalPasteboard();
-    if let Some(png) = pasteboard.dataForType(unsafe { NSPasteboardTypePNG }) {
-        return Ok(Some(png.to_vec()));
-    }
-    match pasteboard.dataForType(unsafe { NSPasteboardTypeTIFF }) {
-        Some(tiff) => crate::macos::tiff_png(&tiff).map(Some),
-        None => Ok(None),
-    }
+    // The command runs on a worker thread, which has no autorelease pool.
+    objc2::rc::autoreleasepool(|_| {
+        let pasteboard = NSPasteboard::generalPasteboard();
+        if let Some(png) = pasteboard.dataForType(unsafe { NSPasteboardTypePNG }) {
+            return Ok(Some(png.to_vec()));
+        }
+        match pasteboard.dataForType(unsafe { NSPasteboardTypeTIFF }) {
+            Some(tiff) => crate::macos::tiff_png(&tiff).map(Some),
+            None => Ok(None),
+        }
+    })
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -132,15 +136,22 @@ pub fn clipboard_files<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Vec<Stri
 #[cfg(target_os = "macos")]
 pub fn clipboard_files<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Vec<String>, String> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
+    use objc2_foundation::NSURL;
 
-    let items = NSPasteboard::generalPasteboard().pasteboardItems().unwrap_or_default();
-    Ok(items
-        .iter()
-        .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
-        .filter_map(|u| url::Url::parse(&u.to_string()).ok()?.to_file_path().ok())
-        .filter(|p| p.is_file())
-        .filter_map(|p| p.to_str().map(String::from))
-        .collect())
+    // The command runs on a worker thread, which has no autorelease pool.
+    objc2::rc::autoreleasepool(|_| {
+        let items = NSPasteboard::generalPasteboard().pasteboardItems().unwrap_or_default();
+        Ok(items
+            .iter()
+            .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
+            // Finder puts file reference URLs (`file:///.file/id=...`) on the
+            // clipboard; `filePathURL` turns them into path URLs.
+            .filter_map(|u| NSURL::URLWithString(&u)?.filePathURL()?.path())
+            .map(|p| std::path::PathBuf::from(p.to_string()))
+            .filter(|p| p.is_file())
+            .filter_map(|p| p.to_str().map(String::from))
+            .collect())
+    })
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

@@ -7,10 +7,6 @@
 
 use crate::error::{AppError, AppResult};
 use tauri::WebviewWindow;
-#[cfg(target_os = "macos")]
-use objc2::{DefinedClass as _, MainThreadOnly as _};
-#[cfg(target_os = "macos")]
-use objc2_foundation::NSCopying as _;
 
 /// The page setup of a PDF export.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -115,12 +111,12 @@ fn gtk_paper_name(libpaper_name: &str) -> Option<&'static str> {
 #[cfg(target_os = "macos")]
 pub async fn export(window: WebviewWindow, path: std::path::PathBuf, options: PageOptions) -> AppResult<()> {
     use objc2::rc::Retained;
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, ProtocolObject};
     use objc2::{sel, MainThreadMarker};
     use objc2_app_kit::{
         NSPaperOrientation, NSPrintInfo, NSPrintJobSavingURL, NSPrintSaveJob, NSPrintingPaginationMode, NSWindow,
     };
-    use objc2_foundation::{NSSize, NSURL};
+    use objc2_foundation::{NSCopying, NSSize, NSString, NSURL};
     use objc2_web_kit::WKWebView;
     use std::sync::mpsc;
 
@@ -130,18 +126,17 @@ pub async fn export(window: WebviewWindow, path: std::path::PathBuf, options: Pa
         name => Some(paper_points(name).ok_or_else(|| AppError::Invalid(format!("unknown paper size {name}")))?),
     };
     let file = path.to_string_lossy().into_owned();
-    let ns_window = window.ns_window().map_err(|e| AppError::Other(e.into()))? as usize;
     let (tx, rx) = mpsc::channel::<Result<(), String>>();
     window
         .with_webview(move |webview| unsafe {
             let mtm = MainThreadMarker::new_unchecked();
             let view = &*webview.inner().cast::<WKWebView>();
-            let ns_window = &*(ns_window as *const NSWindow);
+            let ns_window = &*webview.ns_window().cast::<NSWindow>();
 
             let info: Retained<NSPrintInfo> = NSPrintInfo::sharedPrintInfo().copy();
             info.setJobDisposition(NSPrintSaveJob);
-            let url = NSURL::fileURLWithPath(&objc2_foundation::NSString::from_str(&file));
-            info.dictionary().setObject_forKey(&*url as &AnyObject, objc2::runtime::ProtocolObject::from_ref(NSPrintJobSavingURL));
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&file));
+            info.dictionary().setObject_forKey(&*url as &AnyObject, ProtocolObject::from_ref(NSPrintJobSavingURL));
             info.setOrientation(NSPaperOrientation::Portrait);
             if let Some((w, h)) = paper {
                 info.setPaperSize(NSSize::new(w, h));
@@ -166,17 +161,16 @@ pub async fn export(window: WebviewWindow, path: std::path::PathBuf, options: Pa
                 print_view.setFrame(view.bounds());
             }
             // The operation must run modal for the window: WebKit draws the
-            // pages in its web process, which a blocking run would stop.
-            let delegate = PrintDelegate::new(mtm, tx);
+            // pages in its web process, which a blocking run would stop. The
+            // operation does not retain the delegate: the delegate keeps
+            // itself until its callback.
+            let delegate = Retained::into_raw(PrintDelegate::new(mtm, tx));
             op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
                 ns_window,
-                Some(&delegate),
+                Some(&*delegate),
                 Some(sel!(printOperationDidRun:success:contextInfo:)),
                 std::ptr::null_mut(),
             );
-            // The operation does not retain the delegate. It lives until the
-            // next export.
-            PRINT_DELEGATE.with(|d| d.replace(Some(delegate)));
         })
         .map_err(|e| AppError::Other(e.into()))?;
     let result = tauri::async_runtime::spawn_blocking(move || rx.recv())
@@ -188,12 +182,6 @@ pub async fn export(window: WebviewWindow, path: std::path::PathBuf, options: Pa
         return Err(AppError::Invalid(format!("{} was not written", path.display())));
     }
     Ok(())
-}
-
-#[cfg(target_os = "macos")]
-thread_local! {
-    static PRINT_DELEGATE: std::cell::RefCell<Option<objc2::rc::Retained<PrintDelegate>>> =
-        const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(target_os = "macos")]
@@ -213,8 +201,17 @@ objc2::define_class!(
     impl PrintDelegate {
         #[unsafe(method(printOperationDidRun:success:contextInfo:))]
         fn did_run(&self, _op: &objc2_app_kit::NSPrintOperation, success: objc2::runtime::Bool, _context: *mut std::ffi::c_void) {
+            use objc2::rc::Retained;
+            use objc2::DefinedClass;
+
             if let Some(tx) = self.ivars().tx.take() {
                 let _ = tx.send(if success.as_bool() { Ok(()) } else { Err("the print operation failed".into()) });
+            }
+            // Releases the reference that `export` kept, after this call.
+            // SAFETY: `export` passed exactly one reference from `into_raw`,
+            // and the operation calls this method once.
+            if let Some(this) = unsafe { Retained::from_raw(self as *const Self as *mut Self) } {
+                let _ = Retained::autorelease_ptr(this);
             }
         }
     }
@@ -223,13 +220,15 @@ objc2::define_class!(
 #[cfg(target_os = "macos")]
 impl PrintDelegate {
     fn new(mtm: objc2::MainThreadMarker, tx: std::sync::mpsc::Sender<Result<(), String>>) -> objc2::rc::Retained<Self> {
+        use objc2::MainThreadOnly;
+
         let this = Self::alloc(mtm).set_ivars(PrintIvars { tx: std::cell::Cell::new(Some(tx)) });
         unsafe { objc2::msg_send![super(this), init] }
     }
 }
 
 /// The size of a libpaper paper name in points, portrait.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "macos")]
 fn paper_points(libpaper_name: &str) -> Option<(f64, f64)> {
     Some(match libpaper_name {
         "a3" => (841.89, 1190.55),
