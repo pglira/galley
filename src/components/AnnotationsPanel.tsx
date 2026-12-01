@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatArea, type Annotation, type ImageArea } from "@/lib/annotations";
@@ -33,6 +33,66 @@ interface Props {
   onDelete: (index: number) => void;
   // The URL of an image path of the document.
   imageUrl: (path: string) => string;
+  // The indexes of the annotations whose quote or image is not in the document.
+  detached?: Set<number>;
+  // The annotation that waits for a text selection to attach to, or null.
+  attaching?: number | null;
+  // Starts or stops the wait for a text selection for an annotation.
+  onAttaching?: (index: number | null) => void;
+  // Removes the quote or the image of an annotation and keeps its comment.
+  onMakeGeneral?: (index: number) => void;
+}
+
+// The note and the actions of an annotation whose quote or image is not in
+// the document.
+function Detached({
+  index,
+  quote,
+  attaching,
+  onAttaching,
+  onMakeGeneral,
+}: {
+  index: number;
+  quote: boolean;
+  attaching: boolean;
+  onAttaching?: (index: number | null) => void;
+  onMakeGeneral?: (index: number) => void;
+}) {
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  return (
+    <div className="mb-1.5 border border-destructive/40 bg-destructive/10 p-1.5 text-xs" onClick={stop}>
+      <p className="mb-1 flex items-center gap-1 text-destructive">
+        <Unlink className="size-3 shrink-0" />
+        {attaching
+          ? "Select the new text in the document (Esc cancels)."
+          : quote
+          ? "The quoted text is not in the document."
+          : "The image is not in the document."}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {quote && onAttaching && (
+          <Button
+            size="xs"
+            variant={attaching ? "default" : "outline"}
+            title="Select text in the document to replace the quote"
+            onClick={() => onAttaching(attaching ? null : index)}
+          >
+            {attaching ? "Cancel" : "Attach to selection"}
+          </Button>
+        )}
+        {onMakeGeneral && !attaching && (
+          <Button
+            size="xs"
+            variant="outline"
+            title="Remove the quote or the image and keep the comment for the full document"
+            onClick={() => onMakeGeneral(index)}
+          >
+            Make general
+          </Button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function Quote({ text, page }: { text: string; page?: number }) {
@@ -204,6 +264,10 @@ export function AnnotationsPanel({
   onSave,
   onDelete,
   imageUrl,
+  detached,
+  attaching = null,
+  onAttaching,
+  onMakeGeneral,
 }: Props) {
   const activeRef = useRef<HTMLDivElement>(null);
   useEffect(() => activeRef.current?.scrollIntoView({ block: "nearest" }), [active]);
@@ -266,6 +330,15 @@ export function AnnotationsPanel({
                   </Button>
                 </div>
               </div>
+              {detached?.has(i) && (
+                <Detached
+                  index={i}
+                  quote={!a.image}
+                  attaching={attaching === i}
+                  onAttaching={onAttaching}
+                  onMakeGeneral={onMakeGeneral}
+                />
+              )}
               {a.answer ? (
                 <QuestionRef question={a.quote} />
               ) : a.checked !== undefined ? (

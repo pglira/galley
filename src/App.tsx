@@ -162,6 +162,12 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   // The action that waits for a decision about the unsaved changes.
   const [pending, setPending] = useState<(() => void) | null>(null);
   const saveRef = useRef<(() => void) | null>(null);
+  // The annotations whose quote or image is not in the shown document.
+  const [detached, setDetached] = useState<Set<number>>(new Set());
+  // The annotation that the next text selection attaches to.
+  const [attaching, setAttaching] = useState<number | null>(null);
+  const attachingRef = useRef(attaching);
+  attachingRef.current = attaching;
   const toggleModeRef = useRef<(() => void) | null>(null);
 
   const doc: Document | null = galley?.documents.find((r) => r.name === selection?.document) ?? null;
@@ -321,6 +327,18 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   useEffect(() => {
     setAnnotations([]);
   }, [snapshot?.path]);
+
+  // A new list of annotations or a PDF document ends the wait for a selection.
+  useEffect(() => {
+    setAttaching(null);
+    if (content?.pdf) setDetached(new Set());
+  }, [annotations, content?.pdf]);
+
+  const onDetached = useCallback((indexes: number[]) => {
+    setDetached((prev) =>
+      prev.size === indexes.length && indexes.every((i) => prev.has(i)) ? prev : new Set(indexes)
+    );
+  }, []);
 
   // Load the annotations of the selected snapshot.
   useEffect(() => {
@@ -678,7 +696,10 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
       // occurrence and the focus of Tab.
       const inEditor = e.target instanceof Element && e.target.closest(".cm-editor") != null;
       if (inEditor && meta && !e.shiftKey && (k === "f" || k === "d" || k === "m")) return;
-      if (meta && !e.shiftKey && k === "s") {
+      if (e.key === "Escape" && attachingRef.current != null) {
+        e.preventDefault();
+        setAttaching(null);
+      } else if (meta && !e.shiftKey && k === "s") {
         e.preventDefault();
         saveRef.current?.();
       } else if (meta && !e.shiftKey && k === "e") {
@@ -797,8 +818,35 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   };
   annotateRef.current = annotateSelection;
 
-  // A selection with Alt opens its draft at once.
+  // Replaces the quote of the annotation `index` with a text selection.
+  const attachTo = (index: number, sel: TextSelection) => {
+    const a = annotations[index];
+    if (!a) return;
+    const { context: _context, image: _image, area: _area, page: _page, ...rest } = a;
+    const entry: Annotation = { ...rest, quote: sel.quote, ...(sel.context && { context: sel.context }) };
+    saveAnnotations(annotations.map((x, i) => (i === index ? entry : x)));
+    setActive(index);
+  };
+
+  // Removes the quote or the image of the annotation `index`; the comment
+  // then refers to the full document.
+  const makeGeneral = (index: number) => {
+    const a = annotations[index];
+    if (!a) return;
+    saveAnnotations(annotations.map((x, i) => (i === index ? { quote: "", comment: a.comment } : x)));
+    setActive(index);
+  };
+
+  // A selection with Alt opens its draft at once. While an annotation waits
+  // for a selection, the selection attaches to it.
   const onTextSelection = (sel: TextSelection | null) => {
+    if (attaching != null) {
+      if (!sel || sel.removed) return;
+      attachTo(attaching, sel);
+      setAttaching(null);
+      window.getSelection()?.removeAllRanges();
+      return;
+    }
     if (!sel?.annotate || sel.removed) return setTextSel(sel);
     setDraft({ index: null, quote: sel.quote, context: sel.context, page: sel.page, comment: "" });
     setTextSel(null);
@@ -960,6 +1008,7 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                   articleRef={articleRef}
                   handleRef={viewerRef}
                   onRendered={() => setContentNonce((n) => n + 1)}
+                  onDetached={onDetached}
                 />
               </div>
             </>
@@ -1006,6 +1055,10 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
               onSave={onSaveDraft}
               onDelete={onDelete}
               imageUrl={imageUrl}
+              detached={content?.pdf ? undefined : detached}
+              attaching={attaching}
+              onAttaching={setAttaching}
+              onMakeGeneral={makeGeneral}
             />
           </div>
           {chatOpen && <ResizeHandle side="top" onResize={setChatHeight} onReset={resetChatHeight} />}

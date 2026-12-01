@@ -99,6 +99,9 @@ interface Props {
   articleRef?: React.RefObject<HTMLElement | null>;
   handleRef?: React.Ref<ViewerHandle>;
   onRendered?: () => void;
+  // Receives the indexes of the annotations whose quote or image is not in
+  // the document, after each change of the marks.
+  onDetached?: (indexes: number[]) => void;
 }
 
 const ANNOTATION_SELECTOR = "mark.galley-annotation";
@@ -241,6 +244,7 @@ export function Viewer({
   articleRef,
   handleRef,
   onRendered,
+  onDetached,
 }: Props) {
   const internalRef = React.useRef<HTMLElement>(null);
   const ref = (articleRef ?? internalRef) as React.RefObject<HTMLElement | null>;
@@ -250,10 +254,10 @@ export function Viewer({
   const [renderNonce, setRenderNonce] = React.useState(0);
 
   // Keep callbacks fresh without making them effect dependencies.
-  const callbacks = React.useRef({ onRendered, onSelection, onAnnotationClick, onImageClick, onCheck, onAnswer, onRegion });
+  const callbacks = React.useRef({ onRendered, onSelection, onAnnotationClick, onImageClick, onCheck, onAnswer, onRegion, onDetached });
   React.useEffect(() => {
-    callbacks.current = { onRendered, onSelection, onAnnotationClick, onImageClick, onCheck, onAnswer, onRegion };
-  }, [onRendered, onSelection, onAnnotationClick, onImageClick, onCheck, onAnswer, onRegion]);
+    callbacks.current = { onRendered, onSelection, onAnnotationClick, onImageClick, onCheck, onAnswer, onRegion, onDetached };
+  }, [onRendered, onSelection, onAnnotationClick, onImageClick, onCheck, onAnswer, onRegion, onDetached]);
 
   const html = React.useMemo(() => {
     const current = renderMarkdown(content.source, imageResolver(content));
@@ -361,11 +365,12 @@ export function Viewer({
       item?.classList.add(CHOICE_ITEM);
       item?.setAttribute("data-annotation", String(i));
     }
+    const detached: number[] = [];
     annotations.forEach((a, i) => {
       if (a.image) {
         // The first image with the path carries the mark.
         const el = images.find((d) => d.image.path === a.image)?.el;
-        if (!el) return;
+        if (!el) return void detached.push(i);
         el.classList.add(IMAGE_MARK);
         if (i === activeAnnotation) el.classList.add("active");
         return;
@@ -373,7 +378,7 @@ export function Viewer({
       if (!a.quote || a.checked !== undefined || a.answer) return;
       const index = buildIndex(root, { dropWhitespace: true, skip: `${REMOVED_SELECTOR}, svg, ${MATH_HIDDEN}` });
       const range = findQuote(index, a.quote, a.context);
-      if (!range) return;
+      if (!range) return void detached.push(i);
       const marks = wrapRange(index, range[0], range[1], () => {
         const m = document.createElement("mark");
         m.className = i === activeAnnotation ? "galley-annotation active" : "galley-annotation";
@@ -389,6 +394,7 @@ export function Viewer({
         formula.setAttribute("data-annotation", String(i));
       }
     });
+    callbacks.current.onDetached?.(detached);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderNonce, annotations, activeAnnotation]);
 

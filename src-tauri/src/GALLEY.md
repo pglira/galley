@@ -184,3 +184,5 @@ A comment without a quote, an image or a region refers to the full document.
 ```
 
 The quote and the context are the rendered text, so Markdown syntax such as `**` or `[...](...)` is not included. An ellipsis ("…") marks cut text in the context. In a PDF document, the quote is the text of the PDF. Its line breaks and hyphens can be different from the source of the PDF.
+
+The reviewer can edit `document.md` after an annotation. If you do not find a quote or an image of an annotation in the document, the reviewer changed that text. Then treat the annotation as a general comment on the full document.
