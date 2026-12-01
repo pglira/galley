@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize, MessageSquarePlus, Minus, Plus, SquareDashed, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, SquareDashed, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DocImage } from "@/components/Viewer";
 import { formatArea, type ImageArea } from "@/lib/annotations";
@@ -260,15 +260,6 @@ export function ImageViewer({ images, index, onIndex, notes, onComment, onClose 
           <Button
             variant="ghost"
             size="icon-sm"
-            title="Comment on this image (c)"
-            disabled={!onComment}
-            onClick={() => setWriting(true)}
-          >
-            <MessageSquarePlus />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
             title="Comment on an area: drag a rectangle (a, or Ctrl and a drag)"
             disabled={!onComment}
             className={cn(areaMode && "bg-white/15")}
@@ -298,130 +289,155 @@ export function ImageViewer({ images, index, onIndex, notes, onComment, onClose 
           </Button>
         </div>
       </div>
-      <div
-        ref={stageRef}
-        className={cn(
-          "relative min-h-0 flex-1 overflow-hidden select-none",
-          areaMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"
-        )}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          if ((areaMode || e.ctrlKey || e.metaKey) && onComment && natural) {
-            const p = imagePoint(e.clientX, e.clientY);
-            drawing.current = p;
-            setArea({ ...p, width: 0, height: 0 });
-            setWriting(false);
-            return;
-          }
-          drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-        }}
-        onPointerMove={(e) => {
-          const start = drawing.current;
-          if (start) {
-            const p = imagePoint(e.clientX, e.clientY);
-            setArea({
-              x: Math.min(start.x, p.x),
-              y: Math.min(start.y, p.y),
-              width: Math.abs(p.x - start.x),
-              height: Math.abs(p.y - start.y),
-            });
-            return;
-          }
-          const d = drag.current;
-          if (!d) return;
-          setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
-        }}
-        onPointerUp={() => {
-          drag.current = null;
-          if (!drawing.current) return;
-          drawing.current = null;
-          if (area && area.width * view.scale >= MIN_AREA && area.height * view.scale >= MIN_AREA) {
-            const x = Math.round(area.x);
-            const y = Math.round(area.y);
-            setArea({ x, y, width: Math.round(area.x + area.width) - x, height: Math.round(area.y + area.height) - y });
-            setWriting(true);
-          } else {
-            setArea(null);
-          }
-        }}
-        onDoubleClick={(e) => {
-          if (areaMode || e.ctrlKey || e.metaKey) return;
-          if (Math.abs(view.scale - fitView().scale) < 0.001) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            zoomAt(1 / view.scale, e.clientX - rect.left, e.clientY - rect.top);
-          } else {
-            setView(fitView());
-          }
-        }}
-      >
-        <img
-          key={index}
-          src={src}
-          alt={alt}
-          draggable={false}
-          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth || 800, h: e.currentTarget.naturalHeight || 600 })}
-          className="absolute top-0 left-0 max-w-none origin-top-left"
-          style={{
-            transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-            imageRendering: view.scale > 2 ? "pixelated" : "auto",
-            visibility: natural ? "visible" : "hidden",
-          }}
-        />
-        {natural &&
-          notes.map(
-            (n) =>
-              n.area && (
-                <div
-                  key={n.number}
-                  className={cn(
-                    "pointer-events-none absolute border-2 border-primary outline outline-1 outline-black/50",
-                    hovered === n.number ? "bg-primary/25" : "bg-primary/10"
-                  )}
-                  style={stageBox(n.area)}
-                >
-                  <span className="absolute -top-0.5 -left-0.5 bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
-                    {n.number}
-                  </span>
-                </div>
-              )
+      <div className="flex min-h-0 flex-1">
+        <div
+          ref={stageRef}
+          className={cn(
+            "relative min-h-0 flex-1 overflow-hidden select-none",
+            areaMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"
           )}
-        {natural && area && (
-          <div
-            className="pointer-events-none absolute border-2 border-dashed border-primary bg-primary/15 outline outline-1 outline-black/50"
-            style={stageBox(area)}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            if ((areaMode || e.ctrlKey || e.metaKey) && onComment && natural) {
+              const p = imagePoint(e.clientX, e.clientY);
+              drawing.current = p;
+              setArea({ ...p, width: 0, height: 0 });
+              setWriting(false);
+              return;
+            }
+            drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+          }}
+          onPointerMove={(e) => {
+            const start = drawing.current;
+            if (start) {
+              const p = imagePoint(e.clientX, e.clientY);
+              setArea({
+                x: Math.min(start.x, p.x),
+                y: Math.min(start.y, p.y),
+                width: Math.abs(p.x - start.x),
+                height: Math.abs(p.y - start.y),
+              });
+              return;
+            }
+            const d = drag.current;
+            if (!d) return;
+            setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
+          }}
+          onPointerUp={() => {
+            drag.current = null;
+            if (!drawing.current) return;
+            drawing.current = null;
+            if (area && area.width * view.scale >= MIN_AREA && area.height * view.scale >= MIN_AREA) {
+              const x = Math.round(area.x);
+              const y = Math.round(area.y);
+              setArea({ x, y, width: Math.round(area.x + area.width) - x, height: Math.round(area.y + area.height) - y });
+              setWriting(true);
+            } else {
+              setArea(null);
+            }
+          }}
+          onDoubleClick={(e) => {
+            if (areaMode || e.ctrlKey || e.metaKey) return;
+            if (Math.abs(view.scale - fitView().scale) < 0.001) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              zoomAt(1 / view.scale, e.clientX - rect.left, e.clientY - rect.top);
+            } else {
+              setView(fitView());
+            }
+          }}
+        >
+          <img
+            key={index}
+            src={src}
+            alt={alt}
+            draggable={false}
+            onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth || 800, h: e.currentTarget.naturalHeight || 600 })}
+            className="absolute top-0 left-0 max-w-none origin-top-left"
+            style={{
+              transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+              imageRendering: view.scale > 2 ? "pixelated" : "auto",
+              visibility: natural ? "visible" : "hidden",
+            }}
           />
-        )}
-      </div>
-      {(writing || notes.length > 0) && (
-        <div className="max-h-[40%] shrink-0 space-y-2 overflow-auto border-t border-white/10 px-3 py-2">
-          {notes.map((n) => (
+          {natural &&
+            notes.map(
+              (n) =>
+                n.area && (
+                  <div
+                    key={n.number}
+                    className={cn(
+                      "pointer-events-none absolute border-2 border-primary outline outline-1 outline-black/50",
+                      hovered === n.number ? "bg-primary/25" : "bg-primary/10"
+                    )}
+                    style={stageBox(n.area)}
+                  >
+                    <span className="absolute -top-0.5 -left-0.5 bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
+                      {n.number}
+                    </span>
+                  </div>
+                )
+            )}
+          {natural && area && (
             <div
-              key={n.number}
-              className={cn("border p-1.5 text-sm", hovered === n.number ? "border-primary" : "border-white/10")}
-              onPointerEnter={() => setHovered(n.number)}
-              onPointerLeave={() => setHovered(null)}
-            >
-              <p className="mb-0.5 text-xs text-white/60">
-                <span className="font-semibold text-primary">{n.number}</span>{" "}
-                {n.area ? `Area ${formatArea(n.area)}` : "Full image"}
-              </p>
-              <p className="whitespace-pre-wrap">{n.comment}</p>
-            </div>
-          ))}
-          {writing && onComment && (
-            <CommentBox
-              key={area ? formatArea(area) : "image"}
-              placeholder={area ? "Comment on this area" : "Comment on this image"}
-              onSave={(c) => {
-                onComment(c, area ?? undefined);
-                closeComment();
-              }}
-              onCancel={closeComment}
+              className="pointer-events-none absolute border-2 border-dashed border-primary bg-primary/15 outline outline-1 outline-black/50"
+              style={stageBox(area)}
             />
           )}
         </div>
-      )}
+        {(onComment || notes.length > 0) && (
+          <aside className="flex w-80 shrink-0 flex-col border-l border-white/10">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/10 px-3">
+              <span className="text-xs font-semibold tracking-wide uppercase">Annotations</span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                title="Comment on this image (c)"
+                disabled={!onComment}
+                onClick={() => {
+                  setArea(null);
+                  setWriting(true);
+                }}
+              >
+                <Plus />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
+              {notes.length === 0 && !writing && (
+                <p className="p-1 text-xs text-white/60">
+                  Comment on the image with "c". Comment on an area of the image with Ctrl and a drag, or with a drag
+                  in the area mode ("a").
+                </p>
+              )}
+              {notes.map((n) => (
+                <div
+                  key={n.number}
+                  className={cn("border p-1.5 text-sm", hovered === n.number ? "border-primary" : "border-white/10")}
+                  onPointerEnter={() => setHovered(n.number)}
+                  onPointerLeave={() => setHovered(null)}
+                >
+                  <p className="mb-0.5 text-xs text-white/60">
+                    <span className="font-semibold text-primary">{n.number}</span>{" "}
+                    {n.area ? `Area ${formatArea(n.area)}` : "Full image"}
+                  </p>
+                  <p className="whitespace-pre-wrap">{n.comment}</p>
+                </div>
+              ))}
+              {writing && onComment && (
+                <CommentBox
+                  key={area ? formatArea(area) : "image"}
+                  placeholder={area ? "Comment on this area" : "Comment on this image"}
+                  onSave={(c) => {
+                    onComment(c, area ?? undefined);
+                    closeComment();
+                  }}
+                  onCancel={closeComment}
+                />
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
