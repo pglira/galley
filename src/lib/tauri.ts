@@ -98,6 +98,8 @@ export const tauri = {
   deleteDocument: (root: string, doc: string) => invoke<void>("delete_document", { root, document: doc }),
   deleteSnapshots: (root: string, doc: string, names: string[]) =>
     invoke<void>("delete_snapshots", { root, document: doc, names }),
+  // Opens a directory inside the galley in the file manager of the system.
+  openInFileManager: (root: string, path: string) => invoke<void>("open_in_file_manager", { root, path }),
   search: (root: string, query: string) => invoke<SearchResult>("search", { root, query }),
   hashFiles: (root: string, paths: string[]) => invoke<(string | null)[]>("hash_files", { root, paths }),
   // A screenshot (PNG) of a rectangle of the visible area of the window, in CSS pixels.
@@ -117,6 +119,8 @@ export const tauri = {
   // The image on the clipboard as PNG, or null if the clipboard has no image.
   clipboardImage: () =>
     invoke<ArrayBuffer>("clipboard_image").then((b) => (b.byteLength > 0 ? new Uint8Array(b) : null)),
+  // The local files on the clipboard, for example files that a file manager copied.
+  clipboardFiles: () => invoke<string[]>("clipboard_files"),
   // Copies an image file into `images/` of a Markdown snapshot; returns the path relative to the snapshot.
   importImage: (root: string, snapshot: string, source: string) =>
     invoke<string>("import_image", { root, snapshot, source }),

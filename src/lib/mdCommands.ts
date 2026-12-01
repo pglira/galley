@@ -146,14 +146,45 @@ export function quoteBlock(first: string, placeholder: string): Block {
   };
 }
 
+export type AlertKind = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
+
+// A GitHub alert of `kind`.
+export function alertBlock(kind: AlertKind): Block {
+  return quoteBlock(`[!${kind}]`, "Text");
+}
+
 export const BLOCKS = {
   code: simpleBlock("```\n", "\n```", "code"),
   math: simpleBlock("$$\n", "\n$$", "E = mc^2"),
   mermaid: simpleBlock("```mermaid\n", "\n```", "flowchart LR\n  A --> B"),
   table: simpleBlock("| ", " | Column 2 |\n| --- | --- |\n| Cell | Cell |", "Column 1"),
   rule: simpleBlock("---", "", ""),
-  note: quoteBlock("[!NOTE]", "Text"),
+  definition: simpleBlock("", "\n: Definition", "Term"),
 };
+
+// Inserts a footnote reference `[^n]` at the cursor, with the next free
+// number, and its definition at the end of the document. Selects the text of
+// the definition.
+export function insertFootnote(state: EditorState): TransactionSpec {
+  const doc = state.doc.toString();
+  const used = Array.from(doc.matchAll(/\[\^(\d+)\]/g), (m) => Number(m[1]));
+  const n = used.length ? Math.max(...used) + 1 : 1;
+  const r = state.selection.main;
+  const ref = `[^${n}]`;
+  const tail = doc.endsWith("\n\n") ? "" : doc.endsWith("\n") ? "\n" : "\n\n";
+  const def = `${tail}[^${n}]: `;
+  const text = "Footnote text";
+  // The end of the document moves by the length of the reference, unless the
+  // selection is replaced.
+  const end = doc.length + ref.length - (r.to - r.from);
+  return {
+    changes: [
+      { from: r.from, to: r.to, insert: ref },
+      { from: doc.length, insert: def + text + "\n" },
+    ],
+    selection: EditorSelection.range(end + def.length, end + def.length + text.length),
+  };
+}
 
 // Inserts `block` as a paragraph of its own, with an empty line before and
 // after it. A selection becomes the text of the slot and its lines are

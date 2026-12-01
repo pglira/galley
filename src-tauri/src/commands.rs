@@ -180,6 +180,20 @@ pub fn delete_snapshots(
     galley::delete_snapshots(&open.get(&root)?, Path::new(&document), &names)
 }
 
+/// Opens a directory of an open galley in the file manager of the system.
+#[tauri::command]
+pub fn open_in_file_manager(root: String, path: String, app: tauri::AppHandle, open: State<'_, OpenDirs>) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = galley::dir_inside(&open.get(&root)?, Path::new(&path))?;
+    app.opener()
+        .open_path(path_str(&dir)?, None::<&str>)
+        .map_err(|e| AppError::Invalid(format!("cannot open {}: {e}", dir.display())))
+}
+
+fn path_str(p: &Path) -> AppResult<&str> {
+    p.to_str().ok_or(AppError::NonUtf8Path)
+}
+
 /// The most hits that one search returns.
 const SEARCH_LIMIT: usize = 500;
 
@@ -233,6 +247,14 @@ pub fn write_image(request: tauri::ipc::Request<'_>, open: State<'_, OpenDirs>) 
 pub async fn clipboard_image(app: tauri::AppHandle) -> AppResult<tauri::ipc::Response> {
     let png = crate::copy_image::clipboard_png(&app).map_err(|e| AppError::Invalid(format!("clipboard: {e}")))?;
     Ok(tauri::ipc::Response::new(png.unwrap_or_default()))
+}
+
+/// The local files on the clipboard, for example files that a file manager
+/// copied. Only Linux reads the clipboard here; on other platforms the list
+/// is always empty.
+#[tauri::command]
+pub async fn clipboard_files(app: tauri::AppHandle) -> AppResult<Vec<String>> {
+    crate::copy_image::clipboard_files(&app).map_err(|e| AppError::Invalid(format!("clipboard: {e}")))
 }
 
 /// Copies an image file into the `images` directory of a Markdown snapshot.

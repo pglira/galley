@@ -2,8 +2,17 @@ import { useMemo, useRef, useState } from "react";
 import { Prec, type EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import {
+  Blocks,
   Bold,
+  ChevronDown,
   Code,
+  Footprints,
+  Info,
+  Lightbulb,
+  ListCollapse,
+  MessageSquareWarning,
+  OctagonAlert,
+  TriangleAlert,
   CopyPlus,
   Heading1,
   Heading2,
@@ -15,7 +24,6 @@ import {
   List,
   ListOrdered,
   ListTodo,
-  MessageSquareWarning,
   Save,
   SeparatorHorizontal,
   Sigma,
@@ -29,7 +37,27 @@ import {
 import { Button } from "@/components/ui/button";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { cn } from "@/lib/utils";
-import { BLOCKS, insertBlock, insertImage, insertLink, setHeading, toggleLines, toggleWrap } from "@/lib/mdCommands";
+import { imageFiles, pastedName } from "@/lib/pasteImage";
+import {
+  alertBlock,
+  BLOCKS,
+  insertBlock,
+  insertFootnote,
+  insertImage,
+  insertLink,
+  setHeading,
+  toggleLines,
+  toggleWrap,
+  type AlertKind,
+} from "@/lib/mdCommands";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface Props {
   // The name of the snapshot that the editor changes.
@@ -49,6 +77,11 @@ interface Props {
   // Reads the image on the clipboard as PNG, for a paste event without the
   // image; null if the clipboard has no image.
   readClipboardImage: () => Promise<Uint8Array | null>;
+  // Reads the local files on the clipboard, for a paste event without them.
+  readClipboardFiles: () => Promise<string[]>;
+  // Copies an image file into the snapshot; returns its path relative to the
+  // snapshot.
+  onImportImage: (source: string) => Promise<string>;
   // Asks for an image file and copies it into the snapshot; returns its path
   // relative to the snapshot, or null if no file was selected.
   onPickImage: () => Promise<string | null>;
@@ -90,25 +123,24 @@ const GROUPS: Action[][] = [
     { label: "Code block", icon: SquareCode, run: (s) => insertBlock(s, BLOCKS.code) },
     { label: "Math block", icon: SquareSigma, run: (s) => insertBlock(s, BLOCKS.math) },
     { label: "Table", icon: Table, run: (s) => insertBlock(s, BLOCKS.table) },
-    { label: "Mermaid diagram", icon: Workflow, run: (s) => insertBlock(s, BLOCKS.mermaid) },
-    { label: "Note (alert)", icon: MessageSquareWarning, run: (s) => insertBlock(s, BLOCKS.note) },
     { label: "Horizontal rule", icon: SeparatorHorizontal, run: (s) => insertBlock(s, BLOCKS.rule) },
   ],
 ];
 
-// The file extension of an image MIME type.
-function imageExtension(type: string): string {
-  const sub = type.replace(/^image\//, "").replace(/\+xml$/, "");
-  return sub === "jpeg" ? "jpg" : sub;
-}
+const ALERTS: { kind: AlertKind; label: string; icon: React.ComponentType }[] = [
+  { kind: "NOTE", label: "Note", icon: Info },
+  { kind: "TIP", label: "Tip", icon: Lightbulb },
+  { kind: "IMPORTANT", label: "Important", icon: MessageSquareWarning },
+  { kind: "WARNING", label: "Warning", icon: TriangleAlert },
+  { kind: "CAUTION", label: "Caution", icon: OctagonAlert },
+];
 
-// The file name of a pasted image: `pasted-YYYYMMDD-HHMMSS.<ext>`.
-function pastedName(type: string, now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  const date = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}`;
-  const time = `${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
-  return `pasted-${date}-${time}.${imageExtension(type)}`;
-}
+// The blocks of the menu "Special blocks" after the alerts.
+const SPECIAL: Action[] = [
+  { label: "Mermaid diagram", icon: Workflow, run: (s) => insertBlock(s, BLOCKS.mermaid) },
+  { label: "Definition list", icon: ListCollapse, run: (s) => insertBlock(s, BLOCKS.definition) },
+  { label: "Footnote", icon: Footprints, run: insertFootnote },
+];
 
 function ToolButton({ action, onRun }: { action: Action; onRun: (run: Command) => void }) {
   const Icon = action.icon;
@@ -142,11 +174,13 @@ export function WritePane({
   onPasteImage,
   onPickImage,
   readClipboardImage,
+  readClipboardFiles,
+  onImportImage,
   onError,
 }: Props) {
   const [view, setView] = useState<EditorView | null>(null);
-  const handlers = useRef({ onPasteImage, readClipboardImage, onError });
-  handlers.current = { onPasteImage, readClipboardImage, onError };
+  const handlers = useRef({ onPasteImage, readClipboardImage, readClipboardFiles, onImportImage, onError });
+  handlers.current = { onPasteImage, readClipboardImage, readClipboardFiles, onImportImage, onError };
 
   const run = (command: Command) => {
     if (!view) return;
@@ -178,26 +212,34 @@ export function WritePane({
         ])
       ),
       EditorView.domEventHandlers({
-        // An image file in the paste event is pasted as an image. A paste
-        // event without text and without a file (WebKitGTK) reads the image
-        // of the clipboard from the system.
+        // The sources of an image, in this order: an image file in the paste
+        // event; image files as file URIs or paths in the paste event; if the
+        // paste event has no plain text, the image files and then the image on
+        // the clipboard of the system (WebKitGTK gives neither to the paste
+        // event, and a browser adds HTML to a copied image).
         paste(event, v) {
           const data = event.clipboardData;
           const items = Array.from(data?.items ?? []);
           const file = items.find((i) => i.kind === "file" && i.type.startsWith("image/"))?.getAsFile();
-          const hasText = (data?.types ?? []).some((t) => t.startsWith("text/"));
-          if (!file && hasText) return false;
+          const files = imageFiles(data?.getData("text/uri-list") || data?.getData("text/plain") || "");
+          const plain = (data?.getData("text/plain") ?? "").trim();
+          if (!file && files.length === 0 && plain) return false;
           event.preventDefault();
-          const image: Promise<{ bytes: Uint8Array; type: string } | null> = file
-            ? file.arrayBuffer().then((b) => ({ bytes: new Uint8Array(b), type: file.type }))
-            : handlers.current.readClipboardImage().then((b) => (b ? { bytes: b, type: "image/png" } : null));
-          image
-            .then(async (img) => {
-              if (!img) return;
-              const path = await handlers.current.onPasteImage(img.bytes, pastedName(img.type));
-              v.dispatch(insertImage(v.state, path));
-            })
-            .catch((e) => handlers.current.onError(`The image was not pasted: ${e}`));
+          const h = handlers.current;
+          const paths: Promise<string[]> = file
+            ? file.arrayBuffer().then(async (b) => [await h.onPasteImage(new Uint8Array(b), pastedName(file.type))])
+            : files.length > 0
+            ? Promise.all(files.map((f) => h.onImportImage(f)))
+            : h.readClipboardFiles().then(async (list) => {
+                const images = imageFiles(list.join("\n"));
+                if (images.length > 0) return Promise.all(images.map((f) => h.onImportImage(f)));
+                const b = await h.readClipboardImage();
+                if (!b) throw new Error("the clipboard has no image");
+                return [await h.onPasteImage(b, pastedName("image/png"))];
+              });
+          paths
+            .then((list) => list.forEach((path) => v.dispatch(insertImage(v.state, path))))
+            .catch((e) => h.onError(`The image was not pasted: ${e instanceof Error ? e.message : e}`));
           return true;
         },
       }),
@@ -256,6 +298,46 @@ export function WritePane({
               >
                 <ImagePlus />
               </Button>
+            )}
+            {g === GROUPS.length - 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="ml-0.5 gap-0.5 px-1.5 text-[13px]"
+                    title="Insert a special block: an alert, a diagram, a definition list or a footnote"
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    <Blocks />
+                    <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  className="w-52"
+                  // The editor keeps the focus after a choice.
+                  onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                    view?.focus();
+                  }}
+                >
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Alert</DropdownMenuLabel>
+                  {ALERTS.map(({ kind, label, icon: Icon }) => (
+                    <DropdownMenuItem key={kind} onSelect={() => run((s) => insertBlock(s, alertBlock(kind)))}>
+                      <Icon />
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  {SPECIAL.map(({ label, icon: Icon, run: command }) => (
+                    <DropdownMenuItem key={label} onSelect={() => run(command)}>
+                      <Icon />
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         ))}

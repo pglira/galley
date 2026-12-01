@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
-import { BLOCKS, insertBlock, insertImage, insertLink, setHeading, toggleLines, toggleWrap } from "@/lib/mdCommands";
+import { alertBlock, BLOCKS, insertBlock, insertFootnote, insertImage, insertLink, setHeading, toggleLines, toggleWrap } from "@/lib/mdCommands";
 
 // A state with the text `doc`; "|" marks a cursor, "[" and "]" a selection.
 function make(doc: string): EditorState {
@@ -97,7 +97,12 @@ describe("insertBlock", () => {
 
   it("quotes each line of an alert", () => {
     const s = make("[one\ntwo]");
-    expect(apply(s, insertBlock(s, BLOCKS.note))).toBe("> [!NOTE]\n> [one\n> two]\n");
+    expect(apply(s, insertBlock(s, alertBlock("NOTE")))).toBe("> [!NOTE]\n> [one\n> two]\n");
+  });
+
+  it("inserts a footnote with the next number", () => {
+    const s = EditorState.create({ doc: "A[^1] b.\n\n[^1]: One.\n", selection: EditorSelection.cursor(7) });
+    expect(apply(s, insertFootnote(s))).toBe("A[^1] b[^2].\n\n[^1]: One.\n\n[^2]: [Footnote text]\n");
   });
 
   it("inserts an image with a selected caption", () => {

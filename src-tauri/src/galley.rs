@@ -249,6 +249,15 @@ fn snapshot_dir(root: &Path, snapshot: &Path) -> AppResult<PathBuf> {
     Ok(p)
 }
 
+/// Returns the canonical path of `path` if it is a directory inside `root`.
+pub fn dir_inside(root: &Path, path: &Path) -> AppResult<PathBuf> {
+    let p = inside(root, path)?;
+    if !p.is_dir() {
+        return Err(AppError::Invalid(format!("{} is not a directory", p.display())));
+    }
+    Ok(p)
+}
+
 /// Reads a text file inside `root`.
 pub fn read_text(root: &Path, path: &Path) -> AppResult<String> {
     crate::fs::read_text(inside(root, path)?)

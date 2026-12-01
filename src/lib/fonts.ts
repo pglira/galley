@@ -35,25 +35,21 @@ export function docFont(id: string): DocFont {
   return DOC_FONTS.find((f) => f.id === id) ?? DOC_FONTS[0];
 }
 
-// The fonts that the user can choose for the editor of write mode: the
-// monospace fonts and the document fonts.
+// The monospace fonts that the user can choose for the editor of write mode.
 export interface EditorFont {
   id: string;
   name: string;
   family: string;
-  kind: "mono" | DocFont["kind"];
 }
 
 export const EDITOR_FONTS: EditorFont[] = [
-  { id: "ibm-plex-mono", name: "IBM Plex Mono", family: "var(--font-mono)", kind: "mono" },
-  { id: "system-mono", name: "System monospace", family: "monospace", kind: "mono" },
-  ...DOC_FONTS.map(({ id, name, family, kind }) => ({ id, name, family, kind })),
-];
-
-// The groups of the editor font menu, in menu order.
-export const EDITOR_FONT_KINDS: { kind: EditorFont["kind"]; label: string }[] = [
-  { kind: "mono", label: "Monospace" },
-  ...DOC_FONT_KINDS,
+  { id: "ibm-plex-mono", name: "IBM Plex Mono", family: "var(--font-mono)" },
+  { id: "jetbrains-mono", name: "JetBrains Mono", family: '"JetBrains Mono Variable", monospace' },
+  { id: "fira-code", name: "Fira Code", family: '"Fira Code Variable", monospace' },
+  { id: "source-code-pro", name: "Source Code Pro", family: '"Source Code Pro Variable", monospace' },
+  { id: "roboto-mono", name: "Roboto Mono", family: '"Roboto Mono Variable", monospace' },
+  { id: "noto-sans-mono", name: "Noto Sans Mono", family: '"Noto Sans Mono Variable", monospace' },
+  { id: "system-mono", name: "System monospace", family: "monospace" },
 ];
 
 export const EDITOR_FONT_DEFAULT = "ibm-plex-mono";

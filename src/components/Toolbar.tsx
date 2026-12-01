@@ -33,7 +33,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { useTheme, PAPER_PRESETS } from "@/lib/theme";
-import { DOC_FONTS, DOC_FONT_KINDS, EDITOR_FONTS, EDITOR_FONT_KINDS, editorFont } from "@/lib/fonts";
+import { DOC_FONTS, DOC_FONT_KINDS, EDITOR_FONTS, editorFont } from "@/lib/fonts";
 import {
   usePreferences,
   ZOOM_MIN,
@@ -410,8 +410,8 @@ export function Toolbar({
               </DropdownMenuRadioGroup>
             </div>
             <div className="m-1 mt-2 border border-border">
-              <div className={GROUP_TITLE}>Editor of write mode</div>
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Font size</DropdownMenuLabel>
+              <div className={GROUP_TITLE}>Editor</div>
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Font size (write mode)</DropdownMenuLabel>
               <div className="flex items-center gap-1 px-2 pb-1.5">
                 <Button
                   variant="outline"
@@ -451,22 +451,15 @@ export function Toolbar({
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-[70vh] w-56 overflow-auto">
                   <DropdownMenuRadioGroup value={editorFontId} onValueChange={setEditorFont}>
-                    {EDITOR_FONT_KINDS.map(({ kind, label }) => (
-                      <Fragment key={kind}>
-                        <DropdownMenuLabel className="pt-1 pb-0.5 pl-2 text-[0.65rem] font-normal uppercase tracking-wide text-muted-foreground/70">
-                          {label}
-                        </DropdownMenuLabel>
-                        {EDITOR_FONTS.filter((f) => f.kind === kind).map((f) => (
-                          <DropdownMenuRadioItem
-                            key={f.id}
-                            value={f.id}
-                            style={{ fontFamily: f.family }}
-                            onSelect={(e) => e.preventDefault()}
-                          >
-                            {f.name}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </Fragment>
+                    {EDITOR_FONTS.map((f) => (
+                      <DropdownMenuRadioItem
+                        key={f.id}
+                        value={f.id}
+                        style={{ fontFamily: f.family }}
+                        onSelect={(e) => e.preventDefault()}
+                      >
+                        {f.name}
+                      </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
                 </DropdownMenuSubContent>

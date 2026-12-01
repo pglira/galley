@@ -13,8 +13,8 @@ interface Props {
   disabled?: boolean;
   // Called on Ctrl Enter (Cmd Enter on macOS).
   onSubmit?: () => void;
-  // "large" has the font of the editor setting (`--font-editor` and
-  // `--editor-font-size`) and no border, for an editor that fills a pane.
+  // "large" has the font size of the editor setting (`--editor-font-size`)
+  // and no border, for an editor that fills a pane.
   size?: "small" | "large";
   // More extensions, for example key bindings. They must keep their identity
   // across renders.
@@ -46,7 +46,8 @@ const theme = EditorView.theme(
       fontSize: "0.75rem",
     },
     "&.cm-focused": { outline: "none" },
-    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.625" },
+    // The monospace font of the editor setting (`--font-editor`).
+    ".cm-scroller": { fontFamily: "var(--font-editor, var(--font-mono))", lineHeight: "1.625" },
     ".cm-content": { padding: "0.5rem", caretColor: "var(--foreground)" },
     ".cm-line": { padding: "0" },
     ".cm-cursor": { borderLeftColor: "var(--foreground)" },
@@ -59,7 +60,6 @@ const theme = EditorView.theme(
 
 const largeTheme = EditorView.theme({
   "&": { fontSize: "var(--editor-font-size, 14px)" },
-  ".cm-scroller": { fontFamily: "var(--font-editor, var(--font-mono))" },
   ".cm-content": { padding: "0.75rem 1rem" },
 });
 

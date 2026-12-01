@@ -941,6 +941,12 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
             onDeleteDocument={onDeleteDocument}
             onDeleteSnapshots={onDeleteSnapshots}
             onNewSnapshot={onNewSnapshot}
+            onCopyPath={(s) =>
+              copyText(s.path)
+                .then(() => setNotice(`Copied ${s.path}`))
+                .catch((e) => setError(String(e)))
+            }
+            onOpenFolder={(s) => tauri.openInFileManager(root, s.path).catch((e) => setError(String(e)))}
             search={<SearchBox query={allQuery} onQueryChange={setAllQuery} inputRef={allInputRef} />}
             results={
               allQuery.trim() ? <SearchResults query={allQuery} galley={galley} onOpenHit={onOpenHit} /> : null
@@ -993,6 +999,8 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                       return typeof picked === "string" ? tauri.importImage(root, snapshot.path, picked) : null;
                     }}
                     readClipboardImage={tauri.clipboardImage}
+                    readClipboardFiles={tauri.clipboardFiles}
+                    onImportImage={(source) => tauri.importImage(root, snapshot.path, source)}
                     onError={setError}
                   />
                   <ResizeHandle

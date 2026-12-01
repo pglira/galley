@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  ClipboardCopy,
   CopyPlus,
   Ellipsis,
   FilePlus,
@@ -56,6 +57,10 @@ interface Props {
   onDeleteSnapshots: (doc: Document, names: string[]) => void;
   // Copies a snapshot without its annotations to the next snapshot number.
   onNewSnapshot: (doc: Document, from: Snapshot) => void;
+  // Copies the absolute path of a snapshot directory to the clipboard.
+  onCopyPath: (snapshot: Snapshot) => void;
+  // Opens a snapshot directory in the file manager.
+  onOpenFolder: (snapshot: Snapshot) => void;
   // The search input, below the header.
   search?: React.ReactNode;
   // Search results, which replace the tree when set.
@@ -91,6 +96,8 @@ export function DocumentTree({
   onDeleteDocument,
   onDeleteSnapshots,
   onNewSnapshot,
+  onCopyPath,
+  onOpenFolder,
   search,
   results,
   contents,
@@ -265,6 +272,15 @@ export function DocumentTree({
                           <DropdownMenuItem onSelect={() => onNewSnapshot(doc, snap)}>
                             <CopyPlus />
                             New snapshot from snapshot {snap.name}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => onCopyPath(snap)}>
+                            <ClipboardCopy />
+                            Copy directory path
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => onOpenFolder(snap)}>
+                            <FolderOpen />
+                            Open in file manager
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem

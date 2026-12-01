@@ -81,3 +81,36 @@ pub fn clipboard_png<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Option<Vec
 pub fn clipboard_png<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
     Ok(None)
 }
+
+/// Returns the local files on the clipboard, for example files that a file
+/// manager copied: the URI list, else the list of GNOME file managers
+/// (`x-special/gnome-copied-files`).
+#[cfg(target_os = "linux")]
+pub fn clipboard_files<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Vec<String>, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        let mut uris: Vec<String> = clipboard.wait_for_uris().into_iter().map(|u| u.to_string()).collect();
+        if uris.is_empty() {
+            let target = gtk::gdk::Atom::intern("x-special/gnome-copied-files");
+            if let Some(data) = clipboard.wait_for_contents(&target) {
+                let text = String::from_utf8_lossy(&data.data()).into_owned();
+                uris = text.lines().filter(|l| l.starts_with("file://")).map(String::from).collect();
+            }
+        }
+        let _ = tx.send(uris);
+    })
+    .map_err(|e| e.to_string())?;
+    let uris = rx.recv().map_err(|e| e.to_string())?;
+    Ok(uris
+        .iter()
+        .filter_map(|u| url::Url::parse(u).ok()?.to_file_path().ok())
+        .filter(|p| p.is_file())
+        .filter_map(|p| p.to_str().map(String::from))
+        .collect())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn clipboard_files<R: Runtime>(_app: &tauri::AppHandle<R>) -> Result<Vec<String>, String> {
+    Ok(Vec::new())
+}

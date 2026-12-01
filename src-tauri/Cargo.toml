@@ -23,6 +23,7 @@ thiserror = "2"
 parking_lot = "0.12"
 dirs = "5"
 percent-encoding = "2"
+url = "2"
 claude-codes = { version = "2.1.323", default-features = false, features = ["async-client"] }
 tokio = { version = "1", features = ["process", "io-util", "sync", "macros", "rt"] }
 which = "8"
