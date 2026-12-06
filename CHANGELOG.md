@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **New snapshot**: copies a snapshot without its annotations to the next snapshot number, from write mode or from the menu of a snapshot.
 - Annotations on an area of an image: in the image overlay, draw a rectangle with `Ctrl` and a drag, or with a drag in the area mode (`a`). `annotations.md` gives the area in pixels of the image (`Area: x, y, width, height`). The overlay and the annotation list show the areas on the image.
 
+### Changed
+- The editor of a new annotation shows at the top of the annotations panel, above the list, and not at the end of a long list.
+
 ### Fixed
 - Linux: Galley sets `WEBKIT_DISABLE_DMABUF_RENDERER=1`, unless the environment sets it. The DMA-BUF renderer of WebKitGTK can freeze the window with the NVIDIA driver.
 - Linux: **Copy Image** in the context menu of an image puts the image on the clipboard.

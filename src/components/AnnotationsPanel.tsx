@@ -286,6 +286,13 @@ export function AnnotationsPanel({
           <Plus />
         </Button>
       </div>
+      {/* The editor of a new annotation stays at the top, above the list, so
+          that it is visible without a scroll to the end of a long list. */}
+      {draft && draft.index === null && (
+        <div className="max-h-[60%] shrink-0 overflow-auto border-b p-2">
+          <Editor draft={draft} onDraft={onDraft} onSave={onSave} imageUrl={imageUrl} />
+        </div>
+      )}
       <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
         {enabled && annotations.length === 0 && !draft && (
           <p className="p-1 text-xs text-muted-foreground">Select text in the document to annotate it (Ctrl M). Comment on a screenshot of a region with Ctrl and a drag. Open an image to comment on it. Click a checkbox or fill a text field to answer a question.</p>
@@ -353,9 +360,6 @@ export function AnnotationsPanel({
               {a.comment && <p className="text-sm whitespace-pre-wrap">{a.comment}</p>}
             </div>
           )
-        )}
-        {draft && draft.index === null && (
-          <Editor draft={draft} onDraft={onDraft} onSave={onSave} imageUrl={imageUrl} />
         )}
       </div>
     </div>
