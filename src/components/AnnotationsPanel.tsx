@@ -3,6 +3,8 @@ import { Pencil, Plus, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatArea, type Annotation, type ImageArea } from "@/lib/annotations";
+import type { Question } from "@/lib/questions";
+import { QuestionsList } from "@/components/QuestionsList";
 
 // An annotation in edit. `index` is null for a new annotation.
 export interface Draft {
@@ -17,14 +19,16 @@ export interface Draft {
   region?: string;
   // The screenshot of a new region, which is written on save.
   png?: Uint8Array;
-  checked?: boolean;
-  answer?: boolean;
   comment: string;
 }
 
 interface Props {
   enabled: boolean;
   annotations: Annotation[];
+  // The questions of the agent and the answers of the reviewer.
+  questions: Question[];
+  answers: Annotation[];
+  onAnswer: (id: string, answer: Annotation | null) => void;
   active: number | null;
   onActivate: (index: number) => void;
   draft: Draft | null;
@@ -168,26 +172,6 @@ function ImageRef({ path, url, area }: { path: string; url: string; area?: Image
   );
 }
 
-function ChoiceRef({ text, question, checked }: { text: string; question?: string; checked: boolean }) {
-  return (
-    <div className="mb-1.5 border-l-2 border-primary/60 pl-2 text-xs text-muted-foreground">
-      {question && <p className="line-clamp-2 italic">{question}</p>}
-      <p className="flex items-start gap-1.5">
-        <input type="checkbox" checked={checked} readOnly tabIndex={-1} className="checkbox pointer-events-none mt-0.5" />
-        <span className="line-clamp-3">{text}</span>
-      </p>
-    </div>
-  );
-}
-
-function QuestionRef({ question }: { question: string }) {
-  return (
-    <div className="mb-1.5 border-l-2 border-primary/60 pl-2 text-xs text-muted-foreground">
-      <p className="line-clamp-3 italic">{question}</p>
-    </div>
-  );
-}
-
 function Editor({
   draft,
   onDraft,
@@ -213,16 +197,11 @@ function Editor({
     return () => observer.disconnect();
   }, []);
   const regionUrl = useRegionUrl(draft, imageUrl);
-  // A checkbox annotation can have no comment.
-  const canSave = draft.checked !== undefined || !!draft.comment.trim();
+  const canSave = !!draft.comment.trim();
   const save = () => canSave && onSave(draft);
   return (
     <div className="border border-primary/60 bg-card p-2">
-      {draft.answer ? (
-        <QuestionRef question={draft.quote} />
-      ) : draft.checked !== undefined ? (
-        <ChoiceRef text={draft.quote} question={draft.context} checked={draft.checked} />
-      ) : draft.region ? (
+      {draft.region ? (
         <RegionRef url={regionUrl} page={draft.page} text={draft.context} />
       ) : draft.image ? (
         <ImageRef path={draft.image} url={imageUrl(draft.image)} area={draft.area} />
@@ -234,7 +213,7 @@ function Editor({
       <textarea
         ref={ref}
         className="min-h-20 w-full resize-y border bg-background p-1.5 text-sm outline-none focus:border-ring"
-        placeholder={draft.answer ? "Answer" : "Comment"}
+        placeholder="Comment"
         value={draft.comment}
         onChange={(e) => onDraft({ ...draft, comment: e.target.value })}
         onKeyDown={(e) => {
@@ -257,6 +236,9 @@ function Editor({
 export function AnnotationsPanel({
   enabled,
   annotations,
+  questions,
+  answers,
+  onAnswer,
   active,
   onActivate,
   draft,
@@ -294,8 +276,14 @@ export function AnnotationsPanel({
         </div>
       )}
       <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
+        {(questions.length > 0 || answers.length > 0) && (
+          <div className="space-y-2 border-b pb-2">
+            <span className="block px-0.5 text-xs font-semibold tracking-wide uppercase">Questions</span>
+            <QuestionsList questions={questions} answers={answers} enabled={enabled} onAnswer={onAnswer} />
+          </div>
+        )}
         {enabled && annotations.length === 0 && !draft && (
-          <p className="p-1 text-xs text-muted-foreground">Select text in the document to annotate it (Ctrl M). Comment on a screenshot of a region with Ctrl and a drag. Open an image to comment on it. Click a checkbox or fill a text field to answer a question.</p>
+          <p className="p-1 text-xs text-muted-foreground">Select text in the document to annotate it (Ctrl M). Comment on a screenshot of a region with Ctrl and a drag. Open an image to comment on it.</p>
         )}
         {annotations.map((a, i) =>
           draft?.index === i ? (
@@ -319,7 +307,7 @@ export function AnnotationsPanel({
                     title="Edit"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDraft({ index: i, quote: a.quote, context: a.context, page: a.page, image: a.image, area: a.area, region: a.region, checked: a.checked, answer: a.answer, comment: a.comment });
+                      onDraft({ index: i, quote: a.quote, context: a.context, page: a.page, image: a.image, area: a.area, region: a.region, comment: a.comment });
                     }}
                   >
                     <Pencil />
@@ -346,11 +334,7 @@ export function AnnotationsPanel({
                   onMakeGeneral={onMakeGeneral}
                 />
               )}
-              {a.answer ? (
-                <QuestionRef question={a.quote} />
-              ) : a.checked !== undefined ? (
-                <ChoiceRef text={a.quote} question={a.context} checked={a.checked} />
-              ) : a.region ? (
+              {a.region ? (
                 <RegionRef url={imageUrl(a.region)} page={a.page} text={a.context} />
               ) : a.image ? (
                 <ImageRef path={a.image} url={imageUrl(a.image)} area={a.area} />

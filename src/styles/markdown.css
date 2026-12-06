@@ -56,14 +56,12 @@
   vertical-align: -0.15em;
   border: 1.5px solid color-mix(in oklch, currentColor 55%, transparent);
   background: transparent center / 80% no-repeat;
-  cursor: pointer;
 }
 .markdown-body .task-list-item input[type="checkbox"]:checked {
   border-color: var(--primary);
   background-color: var(--primary);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-.markdown-body .task-list-item input[type="checkbox"]:disabled { cursor: default; opacity: 0.6; }
 
 .markdown-body blockquote {
   @apply text-muted-foreground;
@@ -301,59 +299,6 @@
 .markdown-body img.galley-annotated-image.active {
   box-shadow: 0 0 0 5px var(--primary);
 }
-/* A checkbox that the reviewer set. */
-.markdown-body input.galley-choice {
-  outline: 2px solid color-mix(in oklch, var(--primary) 60%, transparent);
-  outline-offset: 2px;
-}
-.markdown-body input.galley-choice.active {
-  outline: 3px solid var(--primary);
-}
-
-/* A question block: a question and the fields for its answer. */
-.markdown-body .galley-question {
-  margin: calc(1 * var(--doc-rem)) 0;
-  padding: calc(0.75 * var(--doc-rem)) calc(1 * var(--doc-rem));
-  border: 1px solid color-mix(in oklch, var(--primary) 45%, transparent);
-  border-left-width: 4px;
-  background: color-mix(in oklch, var(--primary) 6%, transparent);
-  break-inside: avoid;
-}
-.markdown-body .galley-question::before {
-  content: "Question";
-  display: block;
-  margin-bottom: calc(0.25 * var(--doc-rem));
-  font-size: 0.75em;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--primary);
-}
-.markdown-body .galley-question > :first-child { margin-top: 0; }
-.markdown-body .galley-question > :last-child { margin-bottom: 0; }
-
-/* A text field for the answer of the reviewer. */
-.markdown-body .galley-answer { margin: calc(0.75 * var(--doc-rem)) 0; }
-.markdown-body .galley-answer textarea {
-  display: block;
-  width: 100%;
-  resize: vertical;
-  padding: calc(0.5 * var(--doc-rem)) calc(0.75 * var(--doc-rem));
-  font: inherit;
-  /* A line height near the font size keeps the caret at one height on all lines. */
-  line-height: 1.4;
-  color: inherit;
-  background: transparent;
-  border: 1.5px solid color-mix(in oklch, currentColor 35%, transparent);
-  outline: none;
-}
-.markdown-body .galley-answer textarea:focus { border-color: var(--primary); }
-.markdown-body .galley-answer textarea::placeholder { color: color-mix(in oklch, currentColor 45%, transparent); }
-.markdown-body .galley-answer[data-annotation] textarea {
-  border-color: color-mix(in oklch, var(--primary) 60%, transparent);
-}
-.markdown-body .galley-answer.active textarea { border-color: var(--primary); border-width: 2px; }
-.markdown-body .galley-answer textarea:disabled { opacity: 0.6; }
 
 /* The paper: the page that holds the rendered document. */
 .paper {
@@ -633,7 +578,8 @@
   background: oklch(0.62 0.18 25);
 }
 
-/* Text of the assistant in the chat panel, in the colors of the app. */
+/* Markdown in the colors of the app: the text of the assistant in the chat
+   panel and the questions in the right sidebar. */
 .chat-markdown { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .chat-markdown > *:first-child { margin-top: 0; }
 .chat-markdown > *:last-child { margin-bottom: 0; }

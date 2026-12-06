@@ -9,6 +9,7 @@ This directory contains documents for a human reviewer. The reviewer reads the d
   01/                           snapshot 1
     document.md                 the text of the document (or document.pdf)
     images/                     the figures of document.md
+    questions.md                your questions to the reviewer (optional)
     annotations.md              written by the reviewer, never by you
     annotations/                screenshots for annotations.md, never by you
   02/                           snapshot 2
@@ -17,13 +18,14 @@ This directory contains documents for a human reviewer. The reviewer reads the d
 
 ## PDF documents
 
-A snapshot can contain `document.pdf` instead of `document.md`, for example a paper that you make with LaTeX or Typst. A snapshot contains only one of the two files. Write `document.pdf` last, as the last step of the snapshot. Keep the source files of the PDF outside the snapshot directory or in a subdirectory of it. The reviewer cannot answer questions with checkboxes or text fields in a PDF document.
+A snapshot can contain `document.pdf` instead of `document.md`, for example a paper that you make with LaTeX or Typst. A snapshot contains only one of the two files. Write `document.pdf` last, as the last step of the snapshot. Keep the source files of the PDF outside the snapshot directory or in a subdirectory of it.
 
 ## Start a new document
 
 1. Make the directory `YYYY-MM-DD_HHMM_<short-name>/01/`. Use the current local date and time. Use a short kebab-case name.
 2. Write the figures into `01/images/`.
-3. Write `01/document.md` last.
+3. If you have questions, write `01/questions.md` (see "Ask questions").
+4. Write `01/document.md` last.
 
 ## Write a new snapshot
 
@@ -31,10 +33,11 @@ The reviewer asks you to address the annotations of a snapshot, for example `02`
 
 The reviewer can also edit `document.md` of a snapshot and make new snapshots. Thus always read the current files of the snapshot: they can differ from the text that you wrote.
 
-1. Read `02/annotations.md`.
+1. Read `02/annotations.md`, and `02/questions.md` if it exists: the answers in `annotations.md` refer to its questions.
 2. Make the directory with the next free number, for example `03/`. Copy `02/images/` to `03/images/`.
 3. Change the figures in `03/images/` as necessary.
-4. Write `03/document.md` last. Start from `02/document.md` and address each annotation.
+4. If you have questions, write `03/questions.md` (see "Ask questions").
+5. Write `03/document.md` last. Start from `02/document.md` and address each annotation.
 
 ## Write absolute documents
 
@@ -46,31 +49,39 @@ Each snapshot is a complete document that stands alone. It describes the subject
 
 ## Ask questions
 
-If you need a decision or information from the reviewer, ask for it in the document. Do not guess.
+If you need a decision or information from the reviewer, ask for it in `questions.md` of the snapshot. Do not guess. Do not ask questions in the document: the Galley app shows the questions in its sidebar, next to the document, for Markdown and PDF documents.
 
-- Put each question in its own short paragraph or list item, so that the reviewer can annotate it.
-- If there are options, give them as a task list directly after the question. The reviewer clicks the checkboxes in the Galley app. Write each option on one line and make the options different from each other. Tell in the question if the reviewer can select one option or more than one option.
+- Write `questions.md` before `document.md` (or `document.pdf`). Write it only if you have questions.
+- Give each question a heading with its number: `## 1`, `## 2` and so on. The text of the question is Markdown.
+- If there are options, put them as a list at the end of the question. Start each option with `( )` if the reviewer selects one option, or with `[ ]` if the reviewer can select more than one option. Write each option on one line and make the options different from each other.
+- A question without options gets a text field for the answer.
 
-  ```markdown
-  Which cache do you prefer? Select one option.
+```markdown
+# Questions
 
-  - [ ] Redis
-  - [ ] Memcached
-  - [ ] An LRU cache in the process
-  ```
+## 1
 
-- If you need a short text from the reviewer, for example a value or a name, put an `answer` block directly after the question. The Galley app shows it as a text field. The content of the block is an optional hint that shows in the empty text field. Give each such question its own text.
+Which cache do you prefer?
 
-  ````markdown
-  How much memory can the cache use on one node?
+- ( ) Redis
+- ( ) Memcached
+- ( ) An LRU cache in the process
 
-  ```answer
-  A size in MB
-  ```
-  ````
+## 2
 
-- The reviewer answers in `annotations.md`. An annotation of a question has the question as its quote. A checkbox answer has a `Checked:` line with the option and its question as the context. A text field answer has an `Answer:` line with the question.
-- In the next snapshot, use the answers and remove the answered questions.
+Which statistics does the dashboard show?
+
+- [ ] Hit rate
+- [ ] Size
+- [ ] Evictions
+
+## 3
+
+How much memory can the cache use on one node? Give a size in MB.
+```
+
+- The reviewer answers in `annotations.md`, with a `Question:` line that has the number of the question. The reviewer can also ignore a question: then the answer has an `Ignored` line (see the format of the annotations below).
+- In the next snapshot, use the answers. For an ignored question, make the decision yourself and do not ask the question again. Ask a question again in `questions.md` of the next snapshot only if it has no answer and you still need the answer.
 
 ## Keep the chat short
 
@@ -78,7 +89,7 @@ The reviewer reads the documents, not the chat. Put all content into the documen
 
 - After a snapshot, reply in the chat with one to three short sentences: the path of the new snapshot and, if necessary, a short note, for example a problem that blocks you.
 - Do not repeat the content of the document in the chat. Do not list the annotations or how you addressed them.
-- Ask questions in the document, not in the chat. Ask in the chat only if you cannot write the snapshot without an answer.
+- Ask questions in `questions.md`, not in the chat. Ask in the chat only if you cannot write the snapshot without an answer.
 
 ## Markdown features
 
@@ -146,19 +157,21 @@ The comment refers to a rectangle of the image. The area line gives the left edg
 
 ## 5
 
-Checked: [x] Redis
+Question: 1
 
-Context: Which cache do you prefer? Select one option.
+Selected: Redis
 
-The reviewer selected the option "Redis" of the question in the context line. The comment is optional. "[ ]" means that the reviewer cleared a checkbox that is checked in `document.md`.
+Only for one node.
+
+The answer to question 1 of `questions.md` in the same snapshot. Each `Selected:` line is an option that the reviewer selected. The text after the lines is optional: it is the answer to a question without options, or a comment on the selected options.
 
 ## 6
 
-Answer: How much memory can the cache use on one node?
+Question: 3
 
-512 MB
+Ignored
 
-The reviewer wrote "512 MB" into the text field after the question in the answer line.
+The reviewer ignores question 3 and does not answer it. Make the decision yourself.
 
 ## 7
 

@@ -3,12 +3,11 @@ import { diffHtml } from "./diff";
 import { renderMarkdown } from "./markdown";
 
 describe("diffHtml", () => {
-  it("diffs the options inside a question block", () => {
+  it("diffs the items of a task list", () => {
     const md = (options: string[]) => `Which cache?\n\n${options.map((o) => `- [ ] ${o}`).join("\n")}\n`;
     const out = diffHtml(renderMarkdown(md(["Redis", "Memcached", "LRU"])), renderMarkdown(md(["Redis", "Memcached"])));
-    expect(out.match(/galley-question/g)).toHaveLength(1);
     expect(out).toMatch(/<p[^>]*>Which cache\?<\/p>/);
-    expect(out).toMatch(/<li class="task-list-item enabled diff-added"[^>]*>.*LRU<\/li>/);
+    expect(out).toMatch(/<li class="task-list-item diff-added"[^>]*>.*LRU<\/li>/);
     expect(out).not.toMatch(/diff-removed/);
   });
 

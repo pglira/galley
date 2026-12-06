@@ -330,7 +330,7 @@ export function PdfViewer({
     if (!root) return;
     unwrapAll(root, ANNOTATION_SELECTOR);
     annotations.forEach((a, i) => {
-      if (!a.quote || a.image || a.region || a.checked !== undefined || a.answer) return;
+      if (!a.quote || a.image || a.region) return;
       const layer = a.page ? textLayer(root, a.page) : null;
       let index = layer ? buildIndex(layer, { dropWhitespace: true }) : null;
       let range = index ? findQuote(index, a.quote, a.context) : null;

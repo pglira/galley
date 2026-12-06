@@ -190,3 +190,29 @@ input[type="range"]::-webkit-slider-thumb {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
+
+/* Radio buttons of the app: flat squares with a filled inner square when
+   selected. */
+.radio {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--muted-foreground);
+  background: transparent;
+}
+.radio:checked { border-color: var(--primary); }
+.radio:checked::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--primary);
+}
+.radio:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.checkbox:disabled, .radio:disabled { opacity: 0.5; }

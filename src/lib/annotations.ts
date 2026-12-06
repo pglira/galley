@@ -20,18 +20,21 @@
 //
 //   Area: 120, 40, 200, 150
 //
-// An annotation of a checkbox in a task list has a checked line instead of the quote, with
-// the state that the reviewer set and the text of the option:
+// The answer to a question of `questions.md` has a question line with the
+// number of the question instead of the quote. A selected line follows for
+// each option that the reviewer selected, and the comment is the answer
+// text:
 //
-//   Checked: [x] the option
+//   Question: 2
 //
-//   Context: the question, which is the text before the list
+//   Selected: Redis
 //
-// The comment of a checkbox annotation can be empty. The answer in a text
-// field has an answer line with the question instead of the quote, and the
-// answer as the comment:
+// An ignored line after the question line marks a question that the
+// reviewer does not answer:
 //
-//   Answer: the question, which is the text before the text field
+//   Question: 3
+//
+//   Ignored
 //
 // A quote in a PDF document has a page line after the quote, with the number
 // of the page (starting at 1) where the quote starts:
@@ -52,9 +55,9 @@
 // An annotation without a quote, an image or a region refers to the full
 // document. The context line is optional: it locates a quote that occurs more
 // than once in the document. A comment line that starts with ">", "Context:",
-// "Page:", "Region:", "Image:", "Area:", "Checked:" or "Answer:", or looks
-// like a "## N" heading, gets a Markdown escape ("\\"), so that it reads back as comment
-// text.
+// "Page:", "Region:", "Image:", "Area:", "Question:" or "Selected:", that is
+// "Ignored", or that looks like a "## N" heading, gets a Markdown escape
+// ("\\"), so that it reads back as comment text.
 
 // A rectangle of an image, in pixels of the image, from its top left corner.
 export interface ImageArea {
@@ -78,25 +81,27 @@ export interface Annotation {
   // The path of the screenshot of an annotated region, relative to the
   // snapshot directory. The context is the text inside the region.
   region?: string;
-  // The state that the reviewer set for the checkbox of the option in `quote`.
-  // The context is the question of the option.
-  checked?: boolean;
-  // True for the answer in a text field. The quote is the question and the
-  // comment is the answer.
-  answer?: boolean;
+  // The number of the question in `questions.md` for an answer. The quote of
+  // an answer is empty and the comment is the answer text.
+  question?: string;
+  // The options that the reviewer selected, for an answer.
+  selected?: string[];
+  // True for a question that the reviewer does not answer.
+  ignored?: boolean;
   comment: string;
 }
 
 const HEADING = /^##\s+\d+\s*$/;
 // A comment line that needs one more backslash, with any backslashes it has.
-const ESCAPED = /^\\*(>|Context:|Page:|Region:|Image:|Area:|Checked:|Answer:|##\s+\d+\s*$)/;
+const ESCAPED = /^\\*(>|Context:|Page:|Region:|Image:|Area:|Question:|Selected:|Ignored\s*$|##\s+\d+\s*$)/;
 const CONTEXT = /^Context:\s*/;
 const PAGE = /^Page:\s*(\d+)\s*$/;
 const REGION = /^Region:\s*/;
 const IMAGE = /^Image:\s*/;
 const AREA = /^Area:\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*$/;
-const ANSWER = /^Answer:\s*/;
-const CHECKED = /^Checked:\s*\[([ xX])\]\s*(.*)$/;
+const QUESTION = /^Question:\s*(\S+)\s*$/;
+const SELECTED = /^Selected:\s*/;
+const IGNORED = /^Ignored\s*$/;
 
 // The area as it is written in the area line: "x, y, width, height".
 export function formatArea(a: ImageArea): string {
@@ -121,10 +126,11 @@ export function parseAnnotations(text: string): Annotation[] {
     const first = lines[i] ?? "";
     let image: string | undefined;
     let area: ImageArea | undefined;
-    let answer = false;
-    let checked: boolean | undefined;
+    let question: string | undefined;
+    const selected: string[] = [];
+    let ignored = false;
     const quote: string[] = [];
-    const m = CHECKED.exec(first);
+    const q = QUESTION.exec(first);
     let region: string | undefined;
     if (REGION.test(first)) {
       region = first.replace(REGION, "").trim();
@@ -139,14 +145,18 @@ export function parseAnnotations(text: string): Annotation[] {
         area = { x: Number(r[1]), y: Number(r[2]), width: Number(r[3]), height: Number(r[4]) };
         i = j + 1;
       }
-    } else if (ANSWER.test(first)) {
-      answer = true;
-      quote.push(first.replace(ANSWER, ""));
+    } else if (q) {
+      question = q[1];
       i++;
-    } else if (m) {
-      checked = m[1] !== " ";
-      quote.push(m[2]);
-      i++;
+      // The selected lines and the ignored line follow the question line.
+      for (;;) {
+        let j = i;
+        while (j < lines.length && !lines[j].trim()) j++;
+        if (j < lines.length && SELECTED.test(lines[j])) selected.push(lines[j].replace(SELECTED, "").trim());
+        else if (j < lines.length && IGNORED.test(lines[j])) ignored = true;
+        else break;
+        i = j + 1;
+      }
     } else {
       while (i < lines.length && lines[i].startsWith(">")) {
         quote.push(lines[i].replace(/^> ?/, ""));
@@ -156,11 +166,11 @@ export function parseAnnotations(text: string): Annotation[] {
     let context: string | undefined;
     let page: number | undefined;
     // The page line and the context line follow the quote, in any order.
-    while ((quote.length > 0 && !answer) || region) {
+    while (quote.length > 0 || region) {
       let j = i;
       while (j < lines.length && !lines[j].trim()) j++;
       const p = j < lines.length ? PAGE.exec(lines[j]) : null;
-      if (p && page === undefined && checked === undefined) {
+      if (p && page === undefined) {
         page = Number(p[1]);
       } else if (j < lines.length && CONTEXT.test(lines[j]) && context === undefined) {
         context = lines[j].replace(CONTEXT, "").trim();
@@ -175,8 +185,9 @@ export function parseAnnotations(text: string): Annotation[] {
     if (image) a.image = image;
     if (area) a.area = area;
     if (region) a.region = region;
-    if (checked !== undefined) a.checked = checked;
-    if (answer) a.answer = true;
+    if (question) a.question = question;
+    if (selected.length > 0) a.selected = selected;
+    if (ignored) a.ignored = true;
     out.push(a);
   };
   for (const line of text.split(/\r?\n/)) {
@@ -203,12 +214,10 @@ export function serializeAnnotations(list: Annotation[]): string {
     } else if (a.image) {
       parts.push(`Image: ${a.image}`);
       if (a.area) parts.push(`Area: ${formatArea(a.area)}`);
-    } else if (a.answer) {
-      parts.push(`Answer: ${a.quote.replace(/\s+/g, " ").trim()}`);
-    } else if (a.checked !== undefined) {
-      parts.push(`Checked: [${a.checked ? "x" : " "}] ${a.quote.replace(/\s+/g, " ").trim()}`);
-      const context = a.context?.replace(/\s+/g, " ").trim();
-      if (context) parts.push(`Context: ${context}`);
+    } else if (a.question) {
+      parts.push(`Question: ${a.question}`);
+      for (const option of a.selected ?? []) parts.push(`Selected: ${option.replace(/\s+/g, " ").trim()}`);
+      if (a.ignored) parts.push("Ignored");
     } else if (a.quote.trim()) {
       parts.push(
         a.quote

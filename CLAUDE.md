@@ -12,13 +12,14 @@ Galley is a fork of Marky. Keep the scope small: the only editors are write mode
 <root>/GALLEY.md                         rules for the agent (template: src-tauri/src/GALLEY.md)
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/document.md     agent (or document.pdf); the user in write mode
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/images/         agent; new images from the user in write mode
+<root>/<YYYY-MM-DD_HHMM_name>/<NN>/questions.md    agent (optional): questions to the user
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/annotations.md  Galley
 <root>/<YYYY-MM-DD_HHMM_name>/<NN>/annotations/    Galley (screenshots of region annotations)
 ```
 
 - Galley writes `annotations.md`, the screenshots in `annotations/` and `GALLEY.md`. On request, it writes `document.md` (write mode), copies a snapshot without its annotations to the next number (**New snapshot**), and deletes documents and snapshots. In write mode, it also adds images to `images/` (paste with `Ctrl V`, or the image button). It never writes a PDF document or changes an existing image. Saving `annotations.md` deletes the screenshots that it does not refer to.
 - Prompts for the agent use only paths relative to the galley root. The agent can see the directory under another absolute path (container, SSH host).
-- The format of `annotations.md` is documented in `src-tauri/src/GALLEY.md` and implemented in `src/lib/annotations.ts`. Change both together.
+- The format of `annotations.md` is documented in `src-tauri/src/GALLEY.md` and implemented in `src/lib/annotations.ts`. Change both together. The same holds for `questions.md` and `src/lib/questions.ts`. The questions show in the annotations panel (`src/components/QuestionsList.tsx`), never in the document; the answers are `Question:` entries at the end of `annotations.md`.
 
 ## Stack (do not swap without asking)
 

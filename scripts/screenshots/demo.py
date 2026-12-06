@@ -62,14 +62,6 @@ fn invalidate(&mut self, bbox: BBox) {
     self.tiles.retain(|key, _| !key.bounds().intersects(&bbox));
 }
 ```
-
-## Open questions
-
-Which eviction policy do you prefer? Select one option.
-
-- [ ] LRU
-- [ ] LFU
-- [ ] 2Q
 '''
 d2 = r'''# Tile cache for the map server
 
@@ -131,9 +123,9 @@ a1 = '''# Annotations
 
 ## 2
 
-Checked: [x] 2Q
+Question: 1
 
-Context: Which eviction policy do you prefer? Select one option.
+Selected: 2Q
 
 ## 3
 
@@ -146,6 +138,29 @@ How do the nodes get the message? Use the Redis pub/sub that we already run.
 Image: images/hitrate.png
 
 Good figure. Also add a table with the sizes and latencies of the levels.
+'''
+q1 = '''# Questions
+
+## 1
+
+Which eviction policy do you prefer?
+
+- ( ) LRU
+- ( ) LFU
+- ( ) 2Q
+'''
+q2 = '''# Questions
+
+## 1
+
+Which nodes keep the cache in memory?
+
+- [ ] The tile servers
+- [ ] The edge proxies
+
+## 2
+
+How many tiles does one node render per second at peak load?
 '''
 a2 = '''# Annotations
 
@@ -162,11 +177,12 @@ What happens when Redis is down? Describe the fallback.
 Is the limit 10 a measured value? Give the number of invalidations per hour.
 '''
 base = f"{root}/2026-11-18_0930_tile-cache"
-for n, d, a, k in [("01", d1, a1, 0.2), ("02", d2, a2, 0.2)]:
+for n, d, a, q, k in [("01", d1, a1, q1, 0.2), ("02", d2, a2, q2, 0.2)]:
     os.makedirs(f"{base}/{n}/images")
     fig(f"{base}/{n}/images/hitrate.png", k)
     open(f"{base}/{n}/document.md", "w").write(d)
     open(f"{base}/{n}/annotations.md", "w").write(a)
+    open(f"{base}/{n}/questions.md", "w").write(q)
 for name, title in [("2026-11-12_1405_api-versioning", "API versioning"), ("2026-11-15_1610_release-checklist", "Release checklist"), ("2026-11-17_0815_onboarding-guide", "Onboarding guide")]:
     for n in ["01", "02", "03"][: (len(title) % 3) + 1]:
         os.makedirs(f"{root}/{name}/{n}")

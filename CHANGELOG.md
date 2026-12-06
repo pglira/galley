@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Annotations on an area of an image: in the image overlay, draw a rectangle with `Ctrl` and a drag, or with a drag in the area mode (`a`). `annotations.md` gives the area in pixels of the image (`Area: x, y, width, height`). The overlay and the annotation list show the areas on the image.
 
 ### Changed
+- Questions of the agent show in the annotations panel, not in the document, for Markdown and PDF documents. The agent writes them to `questions.md` of the snapshot; options start with `( )` (select one) or `[ ]` (select any). Answer a question with its options and its text field, or ignore it with the eye icon. The answers go to `annotations.md` as `Question:` entries with `Selected:` lines or an `Ignored` line. The checkboxes and the `answer` blocks in documents are no longer answer fields. **New snapshot** does not copy `questions.md`.
 - The editor of a new annotation shows at the top of the annotations panel, above the list, and not at the end of a long list.
 
 ### Fixed

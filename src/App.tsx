@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DocumentTree, documentLabel, type Selection } from "@/components/DocumentTree";
 import { Toolbar } from "@/components/Toolbar";
 import { PdfViewer } from "@/components/PdfViewer";
-import { Viewer, findAnswer, findChoice, type Choice, type Content, type DocImage, type RegionSelection, type TextSelection, type ViewerHandle } from "@/components/Viewer";
+import { Viewer, type Content, type DocImage, type RegionSelection, type TextSelection, type ViewerHandle } from "@/components/Viewer";
 import { DocSearch } from "@/components/DocSearch";
 import { AnnotationsPanel, type Draft } from "@/components/AnnotationsPanel";
 import { ImageViewer, type ImageNote } from "@/components/ImageViewer";
@@ -30,6 +30,7 @@ import { NEW_TASK, newNames } from "@/lib/chat";
 import { documentName } from "@/lib/newDocument";
 import { tauri, assetUrl, type Galley, type Document, type SearchHit, type Snapshot } from "@/lib/tauri";
 import { parseAnnotations, serializeAnnotations, type Annotation, type ImageArea } from "@/lib/annotations";
+import { parseQuestions, type Question } from "@/lib/questions";
 import { buildPrompt, copyText } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
 import { dirLabels, isRelativePath, resolveRelative } from "@/lib/paths";
@@ -103,6 +104,10 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   const [compareContent, setCompareContent] = useState<Content | null>(null);
   const [imageHashes, setImageHashes] = useState<Record<string, string>>({});
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  // The questions of `questions.md` and the answers of the reviewer to them.
+  // The answers are part of `annotations.md`, after the annotations.
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [answers, setAnswers] = useState<Annotation[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   // The visibility of the document tree (left) and of the annotations panel (right).
@@ -346,6 +351,8 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   // The annotations of the previous snapshot never apply to a new selection.
   useEffect(() => {
     setAnnotations([]);
+    setAnswers([]);
+    setQuestions([]);
   }, [snapshot?.path]);
 
   // A new list of annotations or a PDF document ends the wait for a selection.
@@ -364,17 +371,39 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   useEffect(() => {
     if (!snapshot) {
       setAnnotations([]);
+      setAnswers([]);
       return;
     }
     let cancelled = false;
     tauri
       .readAnnotations(root, snapshot.path)
-      .then((text) => !cancelled && setAnnotations(parseAnnotations(text)))
+      .then((text) => {
+        if (cancelled) return;
+        const list = parseAnnotations(text);
+        setAnnotations(list.filter((a) => !a.question));
+        setAnswers(list.filter((a) => a.question));
+      })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
       cancelled = true;
     };
   }, [snapshot?.path, snapshot?.annotations_modified, reloadNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load the questions of the selected snapshot.
+  useEffect(() => {
+    if (!snapshot || snapshot.questions_modified == null) {
+      setQuestions([]);
+      return;
+    }
+    let cancelled = false;
+    tauri
+      .readFile(root, joinPath(snapshot.path, "questions.md"))
+      .then((text) => !cancelled && setQuestions(parseQuestions(text)))
+      .catch((e) => !cancelled && setError(String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [snapshot?.path, snapshot?.questions_modified, reloadNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new snapshot starts with no draft, and diffs against its predecessor.
   useEffect(() => {
@@ -426,18 +455,33 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
     };
   }, [content, compareContent]);
 
-  const saveAnnotations = useCallback(
-    async (list: Annotation[]) => {
+  // Writes the annotations and the answers to `annotations.md`.
+  const saveAll = useCallback(
+    async (list: Annotation[], answerList: Annotation[]) => {
       if (!snapshot) return;
       setAnnotations(list);
+      setAnswers(answerList);
       try {
-        await tauri.writeAnnotations(root, snapshot.path, serializeAnnotations(list));
+        await tauri.writeAnnotations(root, snapshot.path, serializeAnnotations([...list, ...answerList]));
       } catch (e) {
         setError(String(e));
       }
     },
     [root, snapshot]
   );
+  const saveAnnotations = (list: Annotation[]) => saveAll(list, answers);
+
+  // Sets the answer to the question `id`, or removes it for null. The
+  // answers keep the order of the questions.
+  const onAnswer = (id: string, answer: Annotation | null) => {
+    const others = answers.filter((a) => a.question !== id);
+    const list = answer ? [...others, answer] : others;
+    const order = (a: Annotation) => {
+      const i = questions.findIndex((q) => q.id === a.question);
+      return i < 0 ? questions.length : i;
+    };
+    saveAll(annotations, list.sort((a, b) => order(a) - order(b)));
+  };
 
   const onSaveDraft = async (d: Draft) => {
     // A new region writes its screenshot first, so that the annotation never
@@ -456,8 +500,6 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
     if (d.region) entry.region = d.region;
     if (d.image) entry.image = d.image;
     if (d.image && d.area) entry.area = d.area;
-    if (d.checked !== undefined) entry.checked = d.checked;
-    if (d.answer) entry.answer = true;
     const list = d.index == null ? [...annotations, entry] : annotations.map((a, i) => (i === d.index ? entry : a));
     saveAnnotations(list);
     setActive(d.index ?? list.length - 1);
@@ -467,42 +509,6 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   const onDelete = (index: number) => {
     saveAnnotations(annotations.filter((_, i) => i !== index));
     setActive(null);
-  };
-
-  // A click on a checkbox inverts its shown state. A checkbox annotation
-  // without a comment that comes back to the state in the document is removed.
-  const onCheck = (choice: Choice) => {
-    if (!snapshot) return;
-    const i = findChoice(annotations, choice);
-    const checked = !(i >= 0 ? annotations[i].checked : choice.checked);
-    if (i >= 0 && checked === choice.checked && !annotations[i].comment) {
-      saveAnnotations(annotations.filter((_, j) => j !== i));
-      setActive(null);
-      return;
-    }
-    const entry: Annotation = { quote: choice.text, checked, comment: i >= 0 ? annotations[i].comment : "" };
-    if (choice.question) entry.context = choice.question;
-    const list = i >= 0 ? annotations.map((a, j) => (j === i ? entry : a)) : [...annotations, entry];
-    saveAnnotations(list);
-    setActive(i >= 0 ? i : list.length - 1);
-  };
-
-  // The text of a text field is the answer to its question. An empty text
-  // removes the answer.
-  const onAnswer = (question: string, text: string) => {
-    if (!snapshot) return;
-    const i = findAnswer(annotations, question);
-    const comment = text.trim();
-    if (i >= 0 && annotations[i].comment === comment) return;
-    if (!comment) {
-      if (i >= 0) saveAnnotations(annotations.filter((_, j) => j !== i));
-      setActive(null);
-      return;
-    }
-    const entry: Annotation = { quote: question, answer: true, comment };
-    const list = i >= 0 ? annotations.map((a, j) => (j === i ? entry : a)) : [...annotations, entry];
-    saveAnnotations(list);
-    setActive(i >= 0 ? i : list.length - 1);
   };
 
   // Takes a screenshot of a region without the marks of the annotations and
@@ -611,10 +617,6 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
       ? page
         ? articleRef.current?.querySelector(`.pdf-page[data-page="${page}"]`)
         : null
-      : annotations[index]?.checked !== undefined
-      ? articleRef.current?.querySelector(`li.galley-choice-item[data-annotation="${index}"]`)
-      : annotations[index]?.answer
-      ? articleRef.current?.querySelector(`.galley-answer[data-annotation="${index}"]`)
       : image
       ? Array.from(articleRef.current?.querySelectorAll("img.galley-annotated-image") ?? []).find(
           (el) => el.getAttribute("data-src") === image
@@ -796,17 +798,19 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   exportPdfRef.current = exportPdf;
 
   const [copied, setCopied] = useState(false);
-  // Copy the prompt for the agent. Does nothing if the snapshot has no annotations.
+  // True if the snapshot has annotations or answers for the agent.
+  const hasFeedback = annotations.length + answers.length > 0;
+  // Copy the prompt for the agent. Does nothing without annotations or answers.
   const copyPrompt = useCallback(async () => {
-    if (!doc || !snapshot || annotations.length === 0) return;
+    if (!doc || !snapshot || !hasFeedback) return;
     await copyText(buildPrompt(doc.name, snapshot.name, doc.snapshots.map((s) => s.name)));
     setCopied(true);
-  }, [doc, snapshot, annotations.length]);
+  }, [doc, snapshot, hasFeedback]);
   copyPromptRef.current = copyPrompt;
 
   // Sends the prompt for the annotations to the chat of the document.
   const sendPrompt = () => {
-    if (!doc || !snapshot || annotations.length === 0 || chats.chats[doc.name]?.busy) return;
+    if (!doc || !snapshot || !hasFeedback || chats.chats[doc.name]?.busy) return;
     setChatOpen(true);
     setChatTarget("doc");
     sendChat(doc.name, buildPrompt(doc.name, snapshot.name, doc.snapshots.map((s) => s.name)));
@@ -890,12 +894,12 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
         reference={reference}
         onReference={setReference}
         sideBySide={content?.pdf && compare ? { on: sideBySide, onChange: setSideBySide } : null}
-        canCopyPrompt={annotations.length > 0}
+        canCopyPrompt={hasFeedback}
         copied={copied}
         onCopyPrompt={copyPrompt}
         sendPrompt={
           chats.available
-            ? { enabled: annotations.length > 0 && !(doc && chats.chats[doc.name]?.busy), run: sendPrompt }
+            ? { enabled: hasFeedback && !(doc && chats.chats[doc.name]?.busy), run: sendPrompt }
             : null
         }
         chatOpen={chatOpen && sidebars.right}
@@ -1041,8 +1045,6 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                   onSelection={onTextSelection}
                   onAnnotationClick={activate}
                   onImageClick={(images, index) => setGallery({ images, index })}
-                  onCheck={onCheck}
-                  onAnswer={onAnswer}
                   onRegion={onRegion}
                   keyNavigation={shown && !gallery && !rulesOpen}
                   articleRef={articleRef}
@@ -1089,6 +1091,9 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
             <AnnotationsPanel
               enabled={snapshot != null}
               annotations={annotations}
+              questions={questions}
+              answers={answers}
+              onAnswer={onAnswer}
               active={active}
               onActivate={activate}
               draft={draft}

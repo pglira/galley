@@ -60,27 +60,18 @@ describe("annotations", () => {
     ]);
   });
 
-  it("round-trips checkboxes", () => {
+  it("round-trips answers to questions", () => {
     const list = [
-      { quote: "Redis", checked: true, context: "Which cache should we use?", comment: "" },
-      { quote: "Keep the old API", checked: false, comment: "Drop it." },
-      { quote: "", comment: "Checked: [x] not a checkbox" },
+      { quote: "", question: "1", selected: ["Redis", "Memcached"], comment: "Both.\n\nSelected: not an option" },
+      { quote: "", question: "2", comment: "512 MB" },
+      { quote: "", question: "3", ignored: true, comment: "" },
+      { quote: "", comment: "Question: 4\nIgnored" },
     ];
     expect(parseAnnotations(serializeAnnotations(list))).toEqual(list);
     expect(serializeAnnotations(list.slice(0, 1))).toBe(
-      "# Annotations\n\n## 1\n\nChecked: [x] Redis\n\nContext: Which cache should we use?\n"
+      "# Annotations\n\n## 1\n\nQuestion: 1\n\nSelected: Redis\n\nSelected: Memcached\n\nBoth.\n\n\\Selected: not an option\n"
     );
-  });
-
-  it("round-trips answers in text fields", () => {
-    const list = [
-      { quote: "How much memory can the cache use?", answer: true, comment: "512 MB per node.\n\nNot more." },
-      { quote: "", comment: "Answer: not an answer" },
-    ];
-    expect(parseAnnotations(serializeAnnotations(list))).toEqual(list);
-    expect(serializeAnnotations(list.slice(0, 1))).toBe(
-      "# Annotations\n\n## 1\n\nAnswer: How much memory can the cache use?\n\n512 MB per node.\n\nNot more.\n"
-    );
+    expect(serializeAnnotations(list.slice(2, 3))).toBe("# Annotations\n\n## 1\n\nQuestion: 3\n\nIgnored\n");
   });
 
   it("round-trips the context of a quote", () => {

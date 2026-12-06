@@ -9,6 +9,7 @@ export interface Snapshot {
   document: string;
   document_modified: number;
   annotations_modified: number | null;
+  questions_modified: number | null;
 }
 
 export interface Document {
