@@ -425,15 +425,20 @@
   background: white;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }
-/* The side-by-side view: the pages of the reference document on the left. */
+/* The side-by-side view: the pages of the reference document on the left.
+   A grid wider than the view starts at the left edge, so that all of it can
+   scroll into the view. Each column is as wide as its widest page; the pages
+   of a row touch the gap between the columns. */
 .pdf-body.side-by-side {
   display: grid;
   grid-template-columns: repeat(2, max-content);
-  justify-content: center;
+  justify-content: safe center;
   align-items: start;
   column-gap: 16px;
   row-gap: 1rem;
 }
+.pdf-body.side-by-side > :nth-child(odd) { justify-self: end; }
+.pdf-body.side-by-side > :nth-child(even) { justify-self: start; }
 .pdf-old-page .textLayer {
   user-select: none;
   pointer-events: none;

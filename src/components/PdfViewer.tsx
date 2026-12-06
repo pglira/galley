@@ -216,7 +216,8 @@ export function PdfViewer({
     laidOut.current = false;
     // CSS pixels per PDF point. The widest page is as wide as the paper of a
     // Markdown document, or as the view if the view is narrower, times the
-    // zoom. All pages use the same scale.
+    // zoom. In the side-by-side view, two such pages fit the view. All pages
+    // use the same scale.
     let scale = 1;
     const anchor = pageAnchor(root, scroller);
     root.replaceChildren();
@@ -273,10 +274,15 @@ export function PdfViewer({
     (async () => {
       const all = pdf.pages;
       const left = leftPdf?.pages ?? [];
-      // In the side-by-side view, two pages share the width.
-      const width = left.length ? Math.min(paperWidth, (viewWidth - COLUMN_GAP) / 2) : Math.min(paperWidth, viewWidth);
+      // In the side-by-side view, two pages share the width, and the zoom
+      // never makes them wider than the view, so that both stay in the view.
       const widest = Math.max(...[...all, ...left].map((p) => p.getViewport({ scale: 1 }).width));
-      scale = (zoom * width) / widest;
+      if (left.length) {
+        const column = Math.floor((viewWidth - COLUMN_GAP) / 2);
+        scale = Math.min(zoom * Math.min(paperWidth, column), column) / widest;
+      } else {
+        scale = (zoom * Math.min(paperWidth, viewWidth)) / widest;
+      }
       const pages: HTMLElement[] = [];
       const oldPages: HTMLElement[] = [];
       for (let i = 0; i < Math.max(all.length, left.length); i++) {
