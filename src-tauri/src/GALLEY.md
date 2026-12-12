@@ -55,6 +55,7 @@ If you need a decision or information from the reviewer, ask for it in `question
 - Give each question a heading with its number: `## 1`, `## 2` and so on. The text of the question is Markdown.
 - If there are options, put them as a list at the end of the question. Start each option with `( )` if the reviewer selects one option, or with `[ ]` if the reviewer can select more than one option. Write each option on one line and make the options different from each other.
 - A question without options gets a text field for the answer.
+- If a question refers to a part of the document, start the question with a quote of that text: one or more lines that start with `> `, directly after the heading. Copy the text exactly from the document, as the reader sees it (no Markdown syntax), and keep it short: a few words up to one sentence. Galley marks the quote in the document and links it to the question. In a PDF document, add a `Page:` line with the page number after the quote. If the quote occurs more than once in the document, add a `Context:` line with the sentence that contains the quote.
 
 ```markdown
 # Questions
@@ -76,6 +77,8 @@ Which statistics does the dashboard show?
 - [ ] Evictions
 
 ## 3
+
+> the memory limit of the cache
 
 How much memory can the cache use on one node? Give a size in MB.
 ```

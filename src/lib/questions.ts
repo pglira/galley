@@ -19,6 +19,10 @@
 //
 //   ## 3
 //
+//   > the memory limit of the cache
+//
+//   Context: Set the memory limit of the cache per node.
+//
 //   How much memory can the cache use on one node?
 //
 // The heading holds the number of the question. The text of the question is
@@ -26,6 +30,12 @@
 // options of which the reviewer selects one; the items that start with "[ ]"
 // are options of which the reviewer selects any number. Without options, the
 // reviewer answers with text. The text before the first heading is ignored.
+//
+// A question can start with a quote: lines that start with ">", followed by
+// an optional "Page:" line (PDF documents) and an optional "Context:" line, in
+// any order. The quote is the text in the document that the question refers
+// to; the context line holds the text around the quote, if the quote occurs
+// more than once in the document.
 
 export interface Question {
   // The number of the question, as its heading gives it.
@@ -35,12 +45,53 @@ export interface Question {
   options: string[];
   // True if the reviewer can select more than one option.
   multiple: boolean;
+  // The text in the document that the question refers to, or "".
+  quote: string;
+  // The text around the quote, if the quote is not unique in the document.
+  context?: string;
+  // The page of the quote in a PDF document, from 1.
+  page?: number;
 }
 
 const HEADING = /^##\s+(\S+)\s*$/;
 const OPTION = /^\s*[-*+]\s+(\(\s?[xX]?\s?\)|\[\s?[xX]?\s?\])\s+(.*\S)\s*$/;
 
-function parseQuestion(id: string, lines: string[]): Question {
+const CONTEXT = /^Context:\s*/;
+const PAGE = /^Page:\s*(\d+)\s*$/;
+
+// Removes the quote, the page line and the context line from the start of
+// the lines of a question.
+function parseAnchor(lines: string[]): { quote: string; context?: string; page?: number; rest: string[] } {
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  const quote: string[] = [];
+  while (i < lines.length && lines[i].startsWith(">")) {
+    quote.push(lines[i].replace(/^> ?/, ""));
+    i++;
+  }
+  if (quote.length === 0) return { quote: "", rest: lines };
+  let context: string | undefined;
+  let page: number | undefined;
+  for (;;) {
+    let j = i;
+    while (j < lines.length && !lines[j].trim()) j++;
+    const p = j < lines.length ? PAGE.exec(lines[j]) : null;
+    if (p && page === undefined) page = Number(p[1]);
+    else if (j < lines.length && CONTEXT.test(lines[j]) && context === undefined) {
+      context = lines[j].replace(CONTEXT, "").trim();
+    } else break;
+    i = j + 1;
+  }
+  return {
+    quote: quote.join("\n").trim(),
+    ...(context && { context }),
+    ...(page && { page }),
+    rest: lines.slice(i),
+  };
+}
+
+function parseQuestion(id: string, all: string[]): Question {
+  const { rest: lines, ...anchor } = parseAnchor(all);
   let end = lines.length;
   const options: string[] = [];
   let multiple = false;
@@ -52,7 +103,7 @@ function parseQuestion(id: string, lines: string[]): Question {
     options.unshift(m[2]);
     end = i;
   }
-  return { id, text: lines.slice(0, end).join("\n").trim(), options, multiple };
+  return { id, text: lines.slice(0, end).join("\n").trim(), options, multiple, ...anchor };
 }
 
 export function parseQuestions(text: string): Question[] {

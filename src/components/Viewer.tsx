@@ -10,6 +10,7 @@ import { isRelativePath, resolveRelative } from "@/lib/paths";
 import { assetUrl, openUrl } from "@/lib/tauri";
 import { diffHtml, REMOVED_SELECTOR } from "@/lib/diff";
 import { extendToMath, fragmentText, MATH, MATH_HIDDEN, MATH_INVISIBLE } from "@/lib/math";
+import { QUESTION_SELECTOR, wrapQuestion, type QuestionMark } from "@/lib/questionMarks";
 import { buildIndex, countQuote, findQuote, quoteContext, unwrapAll, wrapRange, type TextIndex } from "@/lib/textRange";
 import type { Annotation } from "@/lib/annotations";
 import { headingTarget, KEY_TARGETS, navAction, scrollDistance, SPACE_TARGETS } from "@/lib/navigation";
@@ -77,6 +78,13 @@ interface Props {
   activeAnnotation: number | null;
   onSelection: (sel: TextSelection | null) => void;
   onAnnotationClick: (index: number) => void;
+  // The questions of the agent with a quote in the document.
+  questionMarks?: QuestionMark[];
+  activeQuestion?: string | null;
+  onQuestionClick?: (id: string) => void;
+  // Receives the numbers of the questions whose quote is not in the
+  // document, after each change of the marks.
+  onQuestionsDetached?: (ids: string[]) => void;
   // Receives all images of the shown document and the index of the clicked one.
   onImageClick: (images: DocImage[], index: number) => void;
   // Receives a region that the user draws with Ctrl and a drag.
@@ -112,6 +120,8 @@ function docImages(root: HTMLElement): { el: HTMLImageElement; image: DocImage }
     },
   }));
 }
+
+const NO_QUESTIONS: QuestionMark[] = [];
 
 const scrollMemory = new Map<string, number>();
 
@@ -170,6 +180,10 @@ export function Viewer({
   activeAnnotation,
   onSelection,
   onAnnotationClick,
+  questionMarks = NO_QUESTIONS,
+  activeQuestion = null,
+  onQuestionClick,
+  onQuestionsDetached,
   onImageClick,
   onRegion,
   keyNavigation,
@@ -187,10 +201,28 @@ export function Viewer({
   const [renderNonce, setRenderNonce] = React.useState(0);
 
   // Keep callbacks fresh without making them effect dependencies.
-  const callbacks = React.useRef({ onRendered, onSelection, onAnnotationClick, onImageClick, onRegion, onDetached });
+  const callbacks = React.useRef({
+    onRendered,
+    onSelection,
+    onAnnotationClick,
+    onQuestionClick,
+    onQuestionsDetached,
+    onImageClick,
+    onRegion,
+    onDetached,
+  });
   React.useEffect(() => {
-    callbacks.current = { onRendered, onSelection, onAnnotationClick, onImageClick, onRegion, onDetached };
-  }, [onRendered, onSelection, onAnnotationClick, onImageClick, onRegion, onDetached]);
+    callbacks.current = {
+      onRendered,
+      onSelection,
+      onAnnotationClick,
+      onQuestionClick,
+      onQuestionsDetached,
+      onImageClick,
+      onRegion,
+      onDetached,
+    };
+  }, [onRendered, onSelection, onAnnotationClick, onQuestionClick, onQuestionsDetached, onImageClick, onRegion, onDetached]);
 
   const html = React.useMemo(() => {
     const current = renderMarkdown(content.source, imageResolver(content));
@@ -261,10 +293,11 @@ export function Viewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, resolved, docFont]);
 
-  // Mark the quotes of the annotations.
+  // Mark the quotes of the annotations and of the questions.
   React.useEffect(() => {
     const root = ref.current;
     if (!root) return;
+    unwrapAll(root, QUESTION_SELECTOR);
     unwrapAll(root, ANNOTATION_SELECTOR);
     root.querySelectorAll(`.${MATH_MARK}`).forEach((el) => {
       el.classList.remove(MATH_MARK, "active");
@@ -302,8 +335,16 @@ export function Viewer({
       }
     });
     callbacks.current.onDetached?.(detached);
+    const lost: string[] = [];
+    for (const q of questionMarks) {
+      const index = buildIndex(root, { dropWhitespace: true, skip: `${REMOVED_SELECTOR}, svg, ${MATH_HIDDEN}` });
+      const range = findQuote(index, q.quote, q.context);
+      if (!range) lost.push(q.id);
+      else wrapQuestion(index, range[0], range[1], q, q.id === activeQuestion);
+    }
+    callbacks.current.onQuestionsDetached?.(lost);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderNonce, annotations, activeAnnotation]);
+  }, [renderNonce, annotations, activeAnnotation, questionMarks, activeQuestion]);
 
   // Mark the block of the source line `syncLine` with a bar in the margin of
   // the paper, and scroll to the block if it is not in the middle of the view.
@@ -401,8 +442,13 @@ export function Viewer({
         }
         return;
       }
-      const mark = (e.target as Element).closest?.(`${ANNOTATION_SELECTOR}, .${MATH_MARK}`) as HTMLElement | null;
-      if (mark?.dataset.annotation) callbacks.current.onAnnotationClick(Number(mark.dataset.annotation));
+      // The innermost mark gets the click: an annotation on the quote of a
+      // question, or a question on the quote of an annotation.
+      const mark = (e.target as Element).closest?.(
+        `${ANNOTATION_SELECTOR}, .${MATH_MARK}, ${QUESTION_SELECTOR}`
+      ) as HTMLElement | null;
+      if (mark?.dataset.question) callbacks.current.onQuestionClick?.(mark.dataset.question);
+      else if (mark?.dataset.annotation) callbacks.current.onAnnotationClick(Number(mark.dataset.annotation));
     };
     root.addEventListener("mouseup", onMouseUp);
     root.addEventListener("click", onClick);

@@ -4,6 +4,7 @@ import { loadPdf, renderCanvas, renderTextLayer, type LoadedPdf } from "@/lib/pd
 import { trackSelection } from "@/lib/pdfSelection";
 import { diffStreams, itemStream, tokenize, type PdfDiff, type TextItem } from "@/lib/pdfDiff";
 import { clearDiff, drawDiff, drawRemoved, layerStream, OLD_PAGE } from "@/lib/pdfDiffLayer";
+import { QUESTION_SELECTOR, wrapQuestion, type QuestionMark } from "@/lib/questionMarks";
 import { buildIndex, countQuote, findQuote, quoteContext, unwrapAll, wrapRange } from "@/lib/textRange";
 import { DiffGutter } from "@/components/DiffGutter";
 import { headingTarget, KEY_TARGETS, navAction, scrollDistance, SPACE_TARGETS } from "@/lib/navigation";
@@ -22,6 +23,13 @@ interface Props {
   activeAnnotation: number | null;
   onSelection: (sel: TextSelection | null) => void;
   onAnnotationClick: (index: number) => void;
+  // The questions of the agent with a quote in the document.
+  questionMarks?: QuestionMark[];
+  activeQuestion?: string | null;
+  onQuestionClick?: (id: string) => void;
+  // Receives the numbers of the questions whose quote is not in the
+  // document, after each change of the marks on the laid out pages.
+  onQuestionsDetached?: (ids: string[]) => void;
   // Receives a region that the user draws with Ctrl and a drag.
   onRegion: (region: RegionSelection) => void;
   // True if the navigation keys move in the document.
@@ -32,6 +40,7 @@ interface Props {
 }
 
 const ANNOTATION_SELECTOR = "mark.galley-annotation";
+const NO_QUESTIONS: QuestionMark[] = [];
 const PAGE_SELECTOR = ".pdf-page";
 // Pages within this distance of the view keep their canvas.
 const RENDER_MARGIN = "1500px 0px";
@@ -106,6 +115,10 @@ export function PdfViewer({
   activeAnnotation,
   onSelection,
   onAnnotationClick,
+  questionMarks = NO_QUESTIONS,
+  activeQuestion = null,
+  onQuestionClick,
+  onQuestionsDetached,
   onRegion,
   keyNavigation,
   articleRef,
@@ -127,10 +140,18 @@ export function PdfViewer({
   // The scroll position to restore after the first layout of a document.
   const restoreTop = React.useRef<number | null>(null);
 
-  const callbacks = React.useRef({ onRendered, onSelection, onAnnotationClick, onRegion, onError });
+  const callbacks = React.useRef({
+    onRendered,
+    onSelection,
+    onAnnotationClick,
+    onQuestionClick,
+    onQuestionsDetached,
+    onRegion,
+    onError,
+  });
   React.useEffect(() => {
-    callbacks.current = { onRendered, onSelection, onAnnotationClick, onRegion, onError };
-  }, [onRendered, onSelection, onAnnotationClick, onRegion, onError]);
+    callbacks.current = { onRendered, onSelection, onAnnotationClick, onQuestionClick, onQuestionsDetached, onRegion, onError };
+  }, [onRendered, onSelection, onAnnotationClick, onQuestionClick, onQuestionsDetached, onRegion, onError]);
 
   // Load the document. The effect below closes it.
   React.useEffect(() => {
@@ -323,22 +344,28 @@ export function PdfViewer({
   React.useEffect(() => () => void pdf?.doc.destroy(), [pdf]);
   React.useEffect(() => () => void oldPdf?.doc.destroy(), [oldPdf]);
 
-  // Mark the quotes of the annotations. A quote is searched on its page
-  // first, then in the full document.
+  // Mark the quotes of the annotations and of the questions. A quote is
+  // searched on its page first, then in the full document.
   React.useEffect(() => {
     const root = ref.current;
     if (!root) return;
+    unwrapAll(root, QUESTION_SELECTOR);
     unwrapAll(root, ANNOTATION_SELECTOR);
-    annotations.forEach((a, i) => {
-      if (!a.quote || a.image || a.region) return;
-      const layer = a.page ? textLayer(root, a.page) : null;
+    const locate = (quote: string, context?: string, page?: number) => {
+      const layer = page ? textLayer(root, page) : null;
       let index = layer ? buildIndex(layer, { dropWhitespace: true }) : null;
-      let range = index ? findQuote(index, a.quote, a.context) : null;
+      let range = index ? findQuote(index, quote, context) : null;
       if (!range) {
         index = buildIndex(root, { dropWhitespace: true, skip: OLD_PAGE });
-        range = findQuote(index, a.quote, a.context);
+        range = findQuote(index, quote, context);
       }
-      if (!index || !range) return;
+      return index && range ? { index, range } : null;
+    };
+    annotations.forEach((a, i) => {
+      if (!a.quote || a.image || a.region) return;
+      const found = locate(a.quote, a.context, a.page);
+      if (!found) return;
+      const { index, range } = found;
       wrapRange(index, range[0], range[1], () => {
         const m = document.createElement("mark");
         m.className = i === activeAnnotation ? "galley-annotation active" : "galley-annotation";
@@ -346,8 +373,16 @@ export function PdfViewer({
         return m;
       });
     });
+    const lost: string[] = [];
+    for (const q of questionMarks) {
+      const found = locate(q.quote, q.context, q.page);
+      if (!found) lost.push(q.id);
+      else wrapQuestion(found.index, found.range[0], found.range[1], q, q.id === activeQuestion);
+    }
+    // Before the layout, the pages have no text yet.
+    if (laidOut.current) callbacks.current.onQuestionsDetached?.(lost);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderNonce, annotations, activeAnnotation]);
+  }, [renderNonce, annotations, activeAnnotation, questionMarks, activeQuestion]);
 
   // Show the word diff against the reference document. The comparison runs
   // again only if one of the two texts changes; a new layout only moves the
@@ -407,10 +442,11 @@ export function PdfViewer({
       }, 0);
     };
     const onClick = (e: MouseEvent) => {
-      const mark = (e.target as Element).closest?.(ANNOTATION_SELECTOR) as HTMLElement | null;
-      if (mark?.dataset.annotation && !window.getSelection()?.toString()) {
-        callbacks.current.onAnnotationClick(Number(mark.dataset.annotation));
-      }
+      // The innermost mark gets the click.
+      const mark = (e.target as Element).closest?.(`${ANNOTATION_SELECTOR}, ${QUESTION_SELECTOR}`) as HTMLElement | null;
+      if (!mark || window.getSelection()?.toString()) return;
+      if (mark.dataset.question) callbacks.current.onQuestionClick?.(mark.dataset.question);
+      else if (mark.dataset.annotation) callbacks.current.onAnnotationClick(Number(mark.dataset.annotation));
     };
     root.addEventListener("mouseup", onMouseUp);
     root.addEventListener("click", onClick);

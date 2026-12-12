@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **New document** has two choices: **Write it myself** (a title; Galley makes snapshot `01` and opens it in write mode) and **Agent writes it** (the initial prompt for Claude Code). The icon shows also without `claude`.
 - The menu (`…`) of a snapshot copies the absolute path of the snapshot directory and opens the directory in the file manager.
 - **New snapshot**: copies a snapshot without its annotations to the next snapshot number, from write mode or from the menu of a snapshot.
+- Positions of questions: a question in `questions.md` can start with a quote of the document (`> text`, with optional `Page:` and `Context:` lines). Galley marks the quote in the Markdown or PDF document with a dashed underline and a badge (`Q1`). A click on the mark highlights the question in the annotations panel; the locate button of the question scrolls the document to the mark. A question whose quote is not in the document shows a note.
 - Annotations on an area of an image: in the image overlay, draw a rectangle with `Ctrl` and a drag, or with a drag in the area mode (`a`). `annotations.md` gives the area in pixels of the image (`Area: x, y, width, height`). The overlay and the annotation list show the areas on the image.
 
 ### Changed

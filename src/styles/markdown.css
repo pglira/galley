@@ -285,6 +285,63 @@
 .markdown-body mark.galley-annotation.active {
   background: color-mix(in oklch, var(--primary) 35%, transparent);
 }
+/* The quote of a question of the agent: a dashed underline, and a badge with
+   the number of the question after the last mark of the quote. */
+.markdown-body mark.galley-question,
+.pdf-page .textLayer mark.galley-question {
+  background: color-mix(in oklch, var(--question) 14%, transparent);
+  color: inherit;
+  border-bottom: 2px dashed var(--question);
+  cursor: pointer;
+}
+.markdown-body mark.galley-question.answered,
+.markdown-body mark.galley-question.ignored,
+.pdf-page .textLayer mark.galley-question.answered,
+.pdf-page .textLayer mark.galley-question.ignored {
+  background: transparent;
+  border-bottom-color: color-mix(in oklch, var(--question) 45%, transparent);
+}
+.markdown-body mark.galley-question.active,
+.pdf-page .textLayer mark.galley-question.active {
+  background: color-mix(in oklch, var(--question) 32%, transparent);
+}
+.markdown-body mark.galley-question[data-badge]::after {
+  content: attr(data-badge);
+  margin-left: 0.2em;
+  padding: 0 0.25em;
+  font-family: var(--font-sans);
+  font-size: 0.7em;
+  font-weight: 600;
+  vertical-align: super;
+  line-height: 1;
+  color: var(--background);
+  background: var(--question);
+}
+.markdown-body mark.galley-question.answered[data-badge]::after,
+.markdown-body mark.galley-question.ignored[data-badge]::after {
+  background: color-mix(in oklch, var(--question) 50%, transparent);
+}
+/* In the text layer of a PDF page, the badge must not move the text. */
+.pdf-page .textLayer mark.galley-question[data-badge] {
+  position: relative;
+}
+.pdf-page .textLayer mark.galley-question[data-badge]::after {
+  content: attr(data-badge);
+  position: absolute;
+  left: 100%;
+  top: -0.6em;
+  padding: 0 0.25em;
+  font-family: var(--font-sans);
+  font-size: 0.6em;
+  font-weight: 600;
+  line-height: 1.2;
+  color: white;
+  background: var(--question);
+}
+.pdf-page .textLayer mark.galley-question.answered[data-badge]::after,
+.pdf-page .textLayer mark.galley-question.ignored[data-badge]::after {
+  background: color-mix(in oklch, var(--question) 50%, transparent);
+}
 .markdown-body .katex.galley-annotated-math {
   background: color-mix(in oklch, var(--primary) 18%, transparent);
   box-shadow: inset 0 -2px 0 color-mix(in oklch, var(--primary) 60%, transparent);
@@ -487,6 +544,7 @@
 /* While Galley takes a screenshot of a region, the marks of the annotations
    and the search do not show. */
 .galley-capture mark.galley-annotation,
+.galley-capture mark.galley-question,
 .galley-capture .galley-annotated-math,
 .galley-capture mark.doc-search-match {
   background: transparent !important;
@@ -497,6 +555,9 @@
 }
 .galley-capture .pdf-page .textLayer mark {
   color: transparent !important;
+}
+.galley-capture mark.galley-question::after {
+  display: none !important;
 }
 .galley-capture img.galley-annotated-image {
   box-shadow: none !important;

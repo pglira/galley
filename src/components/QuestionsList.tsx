@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { EyeOff, Trash2, Undo2 } from "lucide-react";
+import { EyeOff, LocateFixed, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { renderMarkdown } from "@/lib/markdown";
@@ -14,6 +14,12 @@ interface Props {
   enabled: boolean;
   // Sets the answer to a question, or removes it for null.
   onAnswer: (id: string, answer: Annotation | null) => void;
+  // The highlighted question, or null.
+  active?: string | null;
+  // Highlights a question and shows its quote in the document.
+  onActivate?: (id: string) => void;
+  // The numbers of the questions whose quote is not in the document.
+  lost?: Set<string>;
 }
 
 // The text of a question as Markdown. Web links open in the browser.
@@ -44,13 +50,24 @@ function QuestionCard({
   answer,
   enabled,
   onAnswer,
+  active,
+  onActivate,
+  lost,
 }: {
   question: Question;
   answer: Annotation | undefined;
   enabled: boolean;
   onAnswer: Props["onAnswer"];
+  active: boolean;
+  onActivate?: (id: string) => void;
+  // True if the quote of the question is not in the document.
+  lost: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (active) cardRef.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   const saved = answer?.ignored ? "" : (answer?.comment ?? "");
   const [text, setText] = useState(saved);
   // The text field follows the saved answer, except while the reviewer types.
@@ -80,10 +97,28 @@ function QuestionCard({
   const disabled = !enabled || ignored;
 
   return (
-    <div className={cn("border p-2", state === "open" && "border-primary/60", ignored && "opacity-70")}>
+    <div
+      ref={cardRef}
+      className={cn(
+        "border p-2",
+        state === "open" && "border-primary/60",
+        active && "border-question bg-muted/50",
+        ignored && "opacity-70"
+      )}
+    >
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-primary">Question {question.id}</span>
+        <span className="text-xs font-semibold text-question">Question {question.id}</span>
         <div className="flex items-center gap-1">
+          {question.quote && !lost && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="Show the position of the question in the document"
+              onClick={() => onActivate?.(question.id)}
+            >
+              <LocateFixed />
+            </Button>
+          )}
           <span
             className={cn(
               "text-[10px] tracking-wide uppercase",
@@ -118,6 +153,11 @@ function QuestionCard({
           )}
         </div>
       </div>
+      {question.quote && lost && (
+        <p className="mb-1 text-[11px] text-muted-foreground" title={question.quote}>
+          Position not found in the document.
+        </p>
+      )}
       <div className={cn("mb-1.5", ignored && "line-through decoration-muted-foreground/60")}>
         <QuestionText text={question.text} />
       </div>
@@ -188,7 +228,7 @@ function OrphanAnswer({ answer, enabled, onAnswer }: { answer: Annotation; enabl
 }
 
 // The questions of the agent to the reviewer, with the fields for the answers.
-export function QuestionsList({ questions, answers, enabled, onAnswer }: Props) {
+export function QuestionsList({ questions, answers, enabled, onAnswer, active = null, onActivate, lost }: Props) {
   const ids = new Set(questions.map((q) => q.id));
   const orphans = answers.filter((a) => !ids.has(a.question!));
   if (questions.length === 0 && orphans.length === 0) return null;
@@ -205,6 +245,9 @@ export function QuestionsList({ questions, answers, enabled, onAnswer }: Props) 
           answer={answers.find((a) => a.question === q.id)}
           enabled={enabled}
           onAnswer={onAnswer}
+          active={q.id === active}
+          onActivate={onActivate}
+          lost={!!lost?.has(q.id)}
         />
       ))}
       {orphans.map((a) => (

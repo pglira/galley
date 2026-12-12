@@ -29,6 +29,12 @@ interface Props {
   questions: Question[];
   answers: Annotation[];
   onAnswer: (id: string, answer: Annotation | null) => void;
+  // The highlighted question, or null.
+  activeQuestion?: string | null;
+  // Highlights a question and shows its quote in the document.
+  onActivateQuestion?: (id: string) => void;
+  // The numbers of the questions whose quote is not in the document.
+  lostQuestions?: Set<string>;
   active: number | null;
   onActivate: (index: number) => void;
   draft: Draft | null;
@@ -239,6 +245,9 @@ export function AnnotationsPanel({
   questions,
   answers,
   onAnswer,
+  activeQuestion = null,
+  onActivateQuestion,
+  lostQuestions,
   active,
   onActivate,
   draft,
@@ -279,7 +288,15 @@ export function AnnotationsPanel({
         {(questions.length > 0 || answers.length > 0) && (
           <div className="space-y-2 border-b pb-2">
             <span className="block px-0.5 text-xs font-semibold tracking-wide uppercase">Questions</span>
-            <QuestionsList questions={questions} answers={answers} enabled={enabled} onAnswer={onAnswer} />
+            <QuestionsList
+              questions={questions}
+              answers={answers}
+              enabled={enabled}
+              onAnswer={onAnswer}
+              active={activeQuestion}
+              onActivate={onActivateQuestion}
+              lost={lostQuestions}
+            />
           </div>
         )}
         {enabled && annotations.length === 0 && !draft && (

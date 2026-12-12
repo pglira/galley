@@ -31,6 +31,7 @@ import { documentName } from "@/lib/newDocument";
 import { tauri, assetUrl, type Galley, type Document, type SearchHit, type Snapshot } from "@/lib/tauri";
 import { parseAnnotations, serializeAnnotations, type Annotation, type ImageArea } from "@/lib/annotations";
 import { parseQuestions, type Question } from "@/lib/questions";
+import type { QuestionMark } from "@/lib/questionMarks";
 import { buildPrompt, copyText } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
 import { dirLabels, isRelativePath, resolveRelative } from "@/lib/paths";
@@ -109,6 +110,10 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Annotation[]>([]);
   const [active, setActive] = useState<number | null>(null);
+  // The question whose card and mark are highlighted, or null.
+  const [activeQuestion, setActiveQuestion] = useState<string | null>(null);
+  // The numbers of the questions whose quote is not in the document.
+  const [lostQuestions, setLostQuestions] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
   // The visibility of the document tree (left) and of the annotations panel (right).
   const [sidebars, setSidebars] = useState({ left: true, right: true });
@@ -361,6 +366,28 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
     if (content?.pdf) setDetached(new Set());
   }, [annotations, content?.pdf]);
 
+  const onQuestionsDetached = useCallback((ids: string[]) => {
+    setLostQuestions((prev) => (prev.size === ids.length && ids.every((i) => prev.has(i)) ? prev : new Set(ids)));
+  }, []);
+
+  // The questions with a quote, as the viewers mark them.
+  const questionMarks = useMemo<QuestionMark[]>(
+    () =>
+      questions
+        .filter((q) => q.quote)
+        .map((q) => {
+          const answer = answers.find((a) => a.question === q.id);
+          return {
+            id: q.id,
+            quote: q.quote,
+            ...(q.context && { context: q.context }),
+            ...(q.page && { page: q.page }),
+            state: !answer ? "open" : answer.ignored ? "ignored" : "answered",
+          };
+        }),
+    [questions, answers]
+  );
+
   const onDetached = useCallback((indexes: number[]) => {
     setDetached((prev) =>
       prev.size === indexes.length && indexes.every((i) => prev.has(i)) ? prev : new Set(indexes)
@@ -409,6 +436,8 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
   useEffect(() => {
     setDraft(null);
     setActive(null);
+    setActiveQuestion(null);
+    setLostQuestions(new Set());
     setTextSel(null);
     if (!doc || !snapshot) return;
     const idx = doc.snapshots.findIndex((s) => s.name === snapshot.name);
@@ -625,6 +654,14 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
           `mark.galley-annotation[data-annotation="${index}"], .galley-annotated-math[data-annotation="${index}"]`
         );
     target?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+
+  // Highlights the question `id` and scrolls the document to its quote.
+  const activateQuestion = (id: string) => {
+    setActiveQuestion(id);
+    articleRef.current
+      ?.querySelector(`mark.galley-question[data-question="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
   // The annotations of the image that the image viewer shows.
@@ -995,6 +1032,10 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
               activeAnnotation={active}
               onSelection={onTextSelection}
               onAnnotationClick={activate}
+              questionMarks={questionMarks}
+              activeQuestion={activeQuestion}
+              onQuestionClick={setActiveQuestion}
+              onQuestionsDetached={onQuestionsDetached}
               onRegion={onRegion}
               keyNavigation={shown && !gallery && !rulesOpen}
               articleRef={articleRef}
@@ -1044,6 +1085,10 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
                   activeAnnotation={active}
                   onSelection={onTextSelection}
                   onAnnotationClick={activate}
+                  questionMarks={questionMarks}
+                  activeQuestion={activeQuestion}
+                  onQuestionClick={setActiveQuestion}
+                  onQuestionsDetached={onQuestionsDetached}
                   onImageClick={(images, index) => setGallery({ images, index })}
                   onRegion={onRegion}
                   keyNavigation={shown && !gallery && !rulesOpen}
@@ -1094,6 +1139,9 @@ function GalleyView({ initial, name, shown, onOpenDir, onBusy, onDirty }: Galley
               questions={questions}
               answers={answers}
               onAnswer={onAnswer}
+              activeQuestion={activeQuestion}
+              onActivateQuestion={activateQuestion}
+              lostQuestions={lostQuestions}
               active={active}
               onActivate={activate}
               draft={draft}
