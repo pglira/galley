@@ -1,6 +1,6 @@
 [package]
 name = "galley"
-version = "0.2.0"
+version = "0.3.0"
 description = "Review Markdown documents from AI agents"
 authors = ["Garrett Graves", "Philipp Glira"]
 edition = "2021"

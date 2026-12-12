@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 - Write mode for Markdown documents (`Ctrl E`): the Markdown source of the snapshot shows in an editor next to the document, and the document updates as you type. Annotations work in both modes. `Ctrl S` saves `document.md`. Galley asks about unsaved changes before it leaves them. The settings menu sets the monospace font of the editors (also of `GALLEY.md`) and the font size of write mode. A strip of buttons above the editor formats text and inserts blocks; a menu inserts special blocks (alerts, mermaid diagram, definition list, footnote). `Ctrl V` pastes an image or copied image files into `images/` of the snapshot, and the image button copies an image file there.
 - Annotations whose quote or image is not in the document show a note in the annotations panel, with **Attach to selection** (a new quote from the next text selection) and **Make general** (the comment applies to the full document). The `GALLEY.md` template tells the agent to treat such an annotation as a general comment.

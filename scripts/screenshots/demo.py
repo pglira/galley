@@ -153,12 +153,16 @@ q2 = '''# Questions
 
 ## 1
 
+> Each node keeps a 2Q cache in memory.
+
 Which nodes keep the cache in memory?
 
 - [ ] The tile servers
 - [ ] The edge proxies
 
 ## 2
+
+> Requirements
 
 How many tiles does one node render per second at peak load?
 '''
