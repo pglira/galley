@@ -55,7 +55,12 @@ If you need a decision or information from the reviewer, ask for it in `question
 - Give each question a heading with its number: `## 1`, `## 2` and so on. The text of the question is Markdown.
 - If there are options, put them as a list at the end of the question. Start each option with `( )` if the reviewer selects one option, or with `[ ]` if the reviewer can select more than one option. Write each option on one line and make the options different from each other.
 - A question without options gets a text field for the answer.
-- If a question refers to a part of the document, start the question with a quote of that text: one or more lines that start with `> `, directly after the heading. Copy the text exactly from the document, as the reader sees it (no Markdown syntax), and keep it short: a few words up to one sentence. Galley marks the quote in the document and links it to the question. In a PDF document, add a `Page:` line with the page number after the quote. If the quote occurs more than once in the document, add a `Context:` line with the sentence that contains the quote.
+- Give each question a position in the document, if it has one: start the question with a quote, that is one or more lines that start with `> `, directly after the heading. Galley marks the quote in the document and links it to the question. Select the quote as follows:
+  - For a question about a statement, quote the statement.
+  - For a question about a section in general, quote the heading of the section.
+  - For a question about a place, for example content that is missing there, quote the last words before the place.
+  - For a question about the full document, do not write a quote.
+- Copy the quote exactly from the document, as the reader sees it (no Markdown syntax), and keep it short: a few words up to one sentence. In a PDF document, add a `Page:` line with the page number after the quote. If the quote occurs more than once in the document, add a `Context:` line with the sentence that contains the quote.
 
 ```markdown
 # Questions
@@ -69,6 +74,8 @@ Which cache do you prefer?
 - ( ) An LRU cache in the process
 
 ## 2
+
+> Dashboard
 
 Which statistics does the dashboard show?
 
