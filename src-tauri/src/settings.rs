@@ -33,6 +33,9 @@ pub struct Settings {
     /// True if the preview of write mode follows the cursor of the editor.
     #[serde(default)]
     pub follow_cursor: Option<bool>,
+    /// True if Ctrl + wheel and the pinch of a trackpad change the text size.
+    #[serde(default)]
+    pub wheel_zoom: Option<bool>,
     /// The options of the PDF export. The frontend checks the values.
     #[serde(default)]
     pub pdf: Option<serde_json::Value>,

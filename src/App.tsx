@@ -1305,7 +1305,7 @@ function AppShell() {
     }
     return f;
   };
-  const { zoomIn, zoomOut, zoomReset } = usePreferences();
+  const { zoomIn, zoomOut, zoomReset, wheelZoom } = usePreferences();
 
   // The window closes with unsaved changes only after a question.
   useEffect(() => {
@@ -1459,10 +1459,13 @@ function AppShell() {
         zoomReset();
       }
     };
-    // Ctrl + mouse wheel changes the text size, as in a browser.
+    // Ctrl + mouse wheel changes the text size, as in a browser. The pinch of a
+    // trackpad sends the same event. With the setting off, the event does
+    // nothing.
     const onWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.deltaY === 0) return;
       e.preventDefault();
+      if (!wheelZoom) return;
       if (e.deltaY < 0) zoomIn();
       else zoomOut();
     };
@@ -1472,7 +1475,7 @@ function AppShell() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("wheel", onWheel);
     };
-  }, [pickDir, newTab, closeTab, cycleTab, tabs.active, zoomIn, zoomOut, zoomReset]);
+  }, [pickDir, newTab, closeTab, cycleTab, tabs.active, zoomIn, zoomOut, zoomReset, wheelZoom]);
 
   // The tab bar shows when a galley is open or when there are two tabs.
   const showBar = tabs.list.length > 1 || tabs.list.some((t) => t.galley);

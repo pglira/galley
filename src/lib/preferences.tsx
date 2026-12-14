@@ -21,6 +21,8 @@ export interface Preferences {
   editorFontSize: number;
   // True if the preview of write mode follows the cursor of the editor.
   followCursor: boolean;
+  // True if Ctrl + wheel and the pinch of a trackpad change the text size.
+  wheelZoom: boolean;
   // The options of the PDF export.
   pdf: PdfOptions;
   // The model of the chat with `claude`; empty for the default model.
@@ -42,6 +44,7 @@ const DEFAULTS: Preferences = {
   editorFont: EDITOR_FONT_DEFAULT,
   editorFontSize: 14,
   followCursor: true,
+  wheelZoom: true,
   pdf: PDF_DEFAULTS,
   chatModel: "",
   chatHeight: 360,
@@ -82,6 +85,7 @@ interface Ctx extends Preferences {
   setEditorFont: (id: string) => void;
   setEditorFontSize: (size: number) => void;
   setFollowCursor: (v: boolean) => void;
+  setWheelZoom: (v: boolean) => void;
   setPdf: (options: PdfOptions) => void;
   setChatModel: (model: string) => void;
   setChatHeight: (height: number) => void;
@@ -129,6 +133,7 @@ function persistToBackend(prefs: Preferences) {
       editor_font: prefs.editorFont,
       editor_font_size: prefs.editorFontSize,
       follow_cursor: prefs.followCursor,
+      wheel_zoom: prefs.wheelZoom,
       pdf: prefs.pdf,
       chat_model: prefs.chatModel,
       chat_height: prefs.chatHeight,
@@ -158,6 +163,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         if (backend.editor_font != null) next.editorFont = backend.editor_font;
         if (backend.editor_font_size != null) next.editorFontSize = clampEditorFontSize(backend.editor_font_size);
         if (backend.follow_cursor != null) next.followCursor = backend.follow_cursor;
+        if (backend.wheel_zoom != null) next.wheelZoom = backend.wheel_zoom;
         if (backend.pdf != null) next.pdf = normalizePdfOptions(backend.pdf);
         if (backend.chat_model != null) next.chatModel = backend.chat_model;
         if (backend.chat_height != null) next.chatHeight = backend.chat_height;
@@ -198,6 +204,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
   const setFollowCursor = React.useCallback(
     (v: boolean) => update((p) => ({ ...p, followCursor: v })),
+    [update],
+  );
+
+  const setWheelZoom = React.useCallback(
+    (v: boolean) => update((p) => ({ ...p, wheelZoom: v })),
     [update],
   );
 
@@ -302,6 +313,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       setEditorFont,
       setEditorFontSize,
       setFollowCursor,
+      setWheelZoom,
       setPdf,
       setChatModel,
       setChatHeight,
@@ -322,6 +334,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       setEditorFont,
       setEditorFontSize,
       setFollowCursor,
+      setWheelZoom,
       setPdf,
       setChatModel,
       setChatHeight,

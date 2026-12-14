@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Zoom with Ctrl + wheel and pinch** in the settings menu: turn it off to stop `Ctrl` + mouse wheel and the pinch of a trackpad from changing the text size. Galley remembers the choice.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

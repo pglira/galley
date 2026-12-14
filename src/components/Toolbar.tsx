@@ -112,6 +112,8 @@ export function Toolbar({
     zoom,
     zoomIn,
     zoomOut,
+    wheelZoom,
+    setWheelZoom,
     zoomReset,
     paperWidth,
     setPaperWidth,
@@ -329,6 +331,9 @@ export function Toolbar({
                   <Plus className="h-3 w-3" />
                 </Button>
               </div>
+              <DropdownMenuCheckboxItem checked={wheelZoom} onCheckedChange={setWheelZoom}>
+                Zoom with Ctrl + wheel and pinch
+              </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator className="mx-0" />
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Page width</DropdownMenuLabel>
               <div className="flex items-center gap-2 px-2 pb-1.5">
